@@ -31,15 +31,22 @@ interface PetrolRequest {
 }
 
 interface Vehicle {
-  regNo: string;
+  id?: string;
+  vehicleNo: string;
+  registration: string;
+  model: string;
   type: string;
-  make?: string;
-  model?: string;
-  year?: string;
-  status?: 'active' | 'inactive' | 'maintenance';
+  insuranceExpiry: string;
+  roadTaxExpiry: string;
+  assignedEmployeeId?: string;
+  assignedEmployeeName?: string;
+  imageUrl?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export const PetrolRequests: React.FC = () => {
+  console.log('PetrolRequests component rendering');
   const { isSupervisorOrAbove, isSuperAdmin, role } = usePermissions();
   const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
@@ -70,13 +77,15 @@ export const PetrolRequests: React.FC = () => {
   });
 
   useEffect(() => {
+    console.log('PetrolRequests component mounted');
     loadData();
   }, []);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      
+      console.log('Starting to load data...');
+
       // Load petrol requests
       const requestsQuery = query(collection(db, 'petrol_requests'), orderBy('createdAt', 'desc'));
       const requestsSnapshot = await getDocs(requestsQuery);
@@ -87,10 +96,13 @@ export const PetrolRequests: React.FC = () => {
         createdAt: doc.data().createdAt?.toDate?.() || new Date(doc.data().createdAt),
       })) as PetrolRequest[];
       setRequests(requestsData);
+      console.log('Petrol requests loaded:', requestsData.length);
 
       // Load vehicles
+      console.log('Loading vehicles from collection: vehicles');
       const vehiclesSnapshot = await getDocs(collection(db, 'vehicles'));
       const vehiclesData = vehiclesSnapshot.docs.map(doc => doc.data() as Vehicle);
+      console.log('Vehicles loaded:', vehiclesData);
       setVehicles(vehiclesData);
 
       // Load work locations
@@ -253,7 +265,7 @@ export const PetrolRequests: React.FC = () => {
 
   const handleVehicleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const vehicleNumber = e.target.value;
-    const selectedVehicle = vehicles.find(v => v.regNo === vehicleNumber);
+    const selectedVehicle = vehicles.find(v => v.vehicleNo === vehicleNumber);
     
     // Find the most recent request for this vehicle to get the last KM End
     const vehicleRequests = requests.filter(r => r.vehicleNumber === vehicleNumber);
@@ -424,7 +436,7 @@ export const PetrolRequests: React.FC = () => {
                   >
                     <option value="">Select Vehicle</option>
                     {vehicles.map((v) => (
-                      <option key={v.regNo} value={v.regNo}>{v.regNo}</option>
+                      <option key={v.id || v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>
                     ))}
                   </select>
                 </div>

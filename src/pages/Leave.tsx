@@ -18,6 +18,7 @@ import type { LeaveRequest, LeaveType } from '../types';
 import * as XLSX from 'xlsx';
 import { auth } from '../lib/firebase';
 import LeaveApplication from '../components/LeaveApplication';
+import MedicalLeaveSlip from '../components/MedicalLeaveSlip';
 import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
 import { uploadFile } from '../lib/cloudinary';
@@ -88,6 +89,8 @@ export const Leave = () => {
   const [ticketRequests, setTicketRequests] = useState<TicketRequest[]>([]);
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [selectedLeaveForTicket, setSelectedLeaveForTicket] = useState<LeaveRequest | null>(null);
+  const [showMedicalSlip, setShowMedicalSlip] = useState(false);
+  const [selectedRequestForSlip, setSelectedRequestForSlip] = useState<LeaveRequest | null>(null);
   const [ticketFormData, setTicketFormData] = useState({
     departureCity: '',
     destinationCity: '',
@@ -1234,6 +1237,24 @@ export const Leave = () => {
     setLeaveErrors([]);
   };
 
+  const handleGenerateMedicalSlip = () => {
+    if (!selectedEmployeeId) {
+      setLeaveErrors(['Please select an employee first']);
+      return;
+    }
+    if (!newStartDate || !newEndDate) {
+      setLeaveErrors(['Please select start and end dates']);
+      return;
+    }
+    setSelectedRequestForSlip(null);
+    setShowMedicalSlip(true);
+  };
+
+  const handleGenerateSlipForRequest = (request: LeaveRequest) => {
+    setSelectedRequestForSlip(request);
+    setShowMedicalSlip(true);
+  };
+
   const handleLeaveSubmit = async () => {
     if (!selectedEmployeeId) {
       setLeaveErrors(['Please select an employee']);
@@ -2144,6 +2165,11 @@ export const Leave = () => {
               <Button variant="secondary" onClick={() => { openLeaveForm(); setEditModal({ show: false, request: null }); }} className="flex-1 sm:flex-none">
                 Cancel
               </Button>
+              {newLeaveType === 'medical' && (
+                <Button variant="secondary" onClick={handleGenerateMedicalSlip} className="flex-1 sm:flex-none">
+                  Generate Medical Slip
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -2434,6 +2460,15 @@ export const Leave = () => {
                             >
                               <Eye className="w-5 h-5" />
                             </button>
+                            {request.type === 'medical' && (
+                              <button
+                                onClick={() => handleGenerateSlipForRequest(request)}
+                                className="text-purple-600 hover:text-purple-900"
+                                title="Generate Medical Slip"
+                              >
+                                <FileText className="w-5 h-5" />
+                              </button>
+                            )}
                             {activeTab === 'pending' && can(PERMISSIONS.LEAVE_APPROVE) && (
                               <>
                                 <button
@@ -3609,6 +3644,20 @@ export const Leave = () => {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* Medical Leave Slip Modal */}
+      {showMedicalSlip && (
+        <MedicalLeaveSlip
+          isOpen={showMedicalSlip}
+          onClose={() => setShowMedicalSlip(false)}
+          employee={selectedRequestForSlip ? employees.find(e => e.id === selectedRequestForSlip.employeeId) : employees.find(e => e.id === selectedEmployeeId)}
+          startDate={selectedRequestForSlip ? undefined : newStartDate}
+          endDate={selectedRequestForSlip ? undefined : newEndDate}
+          days={selectedRequestForSlip ? undefined : newDays}
+          reason={selectedRequestForSlip ? undefined : newReason}
+          leaveRequest={selectedRequestForSlip}
+        />
       )}
     </div>
   );
