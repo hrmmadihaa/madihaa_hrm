@@ -42,6 +42,14 @@ import { Settlement } from './pages/Settlement';
 import StaffAttendanceReport from './pages/StaffAttendanceReport';
 import { UserManual } from './pages/UserManual';
 import { MyTasks } from './pages/MyTasks';
+import { RecurringTemplates } from './pages/RecurringTemplates';
+import ITPortal from './pages/ITPortal';
+import AssetRegister from './pages/AssetRegister';
+import AccessRegister from './pages/AccessRegister';
+import { Fleet } from './pages/Fleet';
+import { FleetVehicle } from './pages/FleetVehicle';
+import { FleetLicense } from './pages/FleetLicense';
+import { FleetAirportPass } from './pages/FleetAirportPass';
 
 function App() {
   return (
@@ -89,6 +97,10 @@ function App() {
             <Route path="friday-duty" element={<FridayDuty />} />
             <Route path="disciplinary" element={<Disciplinary />} />
             <Route path="petrol-requests" element={<PetrolRequests />} />
+            <Route path="fleet" element={<Fleet />} />
+            <Route path="fleet/vehicle" element={<FleetVehicle />} />
+            <Route path="fleet/license" element={<FleetLicense />} />
+            <Route path="fleet/airport-pass" element={<FleetAirportPass />} />
             <Route path="salary" element={<Salary />} />
             <Route path="forms-letters" element={<FormsAndLetters />} />
             <Route path="offer-letter" element={<OfferLetter />} />
@@ -99,6 +111,10 @@ function App() {
             <Route path="users" element={<UserManagement />} />
             <Route path="user-manual" element={<UserManual />} />
             <Route path="my-tasks" element={<MyTasks />} />
+            <Route path="recurring-templates" element={<RecurringTemplates />} />
+            <Route path="it-portal" element={<ITPortal />} />
+            <Route path="it-assets" element={<AssetRegister />} />
+            <Route path="it-access" element={<AccessRegister />} />
             <Route path="settings" element={<div className="p-4">Settings Module - Coming Soon</div>} />
           </Route>
         </Routes>

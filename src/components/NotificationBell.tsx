@@ -58,9 +58,10 @@ export const NotificationBell = () => {
   };
 
   const handleMarkAllAsRead = async () => {
-    if (!user?.employeeId) return;
+    const userId = user?.employeeId || user?.id;
+    if (!userId) return;
     try {
-      await markAllNotificationsAsRead(user.employeeId);
+      await markAllNotificationsAsRead(userId);
       await loadNotifications();
     } catch (error) {
       console.error('Error marking all as read:', error);

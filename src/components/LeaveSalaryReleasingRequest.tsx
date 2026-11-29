@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, addDoc, Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { formatDate } from "../lib/dateUtils";
+import { getLeaveRequests } from "../lib/leave";
 
 type Employee = {
   id: string;
@@ -9,26 +10,72 @@ type Employee = {
   name: string;
   occupation: string;
   site: string;
+  wpNo?: string;
+  employeeId?: string;
+  nationality?: string;
+  joinDate?: Date;
 };
 
 type RequestData = {
+  requestType: 'upon_return' | 'leave_salary_advance';
   startDate: string;
   returnedDate: string;
   noOfDays: string;
   remarks: string;
   preparedBy: string;
+  preparedByDesignation: string;
   checkedBy: string;
+  checkedByDesignation: string;
   approvedBy: string;
+  approvedByDesignation: string;
+  lastLeaveReturnDate?: string;
+  totalDaysCompleted?: string;
+  accumulatedDays?: string;
+  salaryMonths?: string;
+  selectedMonths?: string[]; // Array of month names (e.g., ["January", "February"])
+};
+
+type LeaveSalaryRequest = {
+  requestNo: string;
+  requestType: 'upon_return' | 'leave_salary_advance';
+  employeeId: string;
+  employeeName: string;
+  staffId: string;
+  wpNo?: string;
+  occupation: string;
+  site: string;
+  startDate: string;
+  returnedDate: string;
+  noOfDays: string;
+  remarks: string;
+  preparedBy: string;
+  preparedByDesignation: string;
+  checkedBy: string;
+  checkedByDesignation: string;
+  approvedBy: string;
+  approvedByDesignation: string;
+  lastLeaveReturnDate?: string;
+  totalDaysCompleted?: string;
+  accumulatedDays?: string;
+  salaryMonths?: string;
+  selectedMonths?: string[]; // Array of month names
+  status: 'applied' | 'submitted_for_approval' | 'approved' | 'handed_over_to_account' | 'paid' | 'rejected';
+  createdAt: Date;
 };
 
 const initialRequest: RequestData = {
+  requestType: 'upon_return',
   startDate: "",
   returnedDate: "",
   noOfDays: "",
   remarks: "",
-  preparedBy: "Lila Ibrahim",
-  checkedBy: "Hussain Mahir",
+  preparedBy: "Abdul Rahman Gasim",
+  preparedByDesignation: "Acting HR Manager",
+  checkedBy: "Iqbal Mohamed",
+  checkedByDesignation: "General Manager",
   approvedBy: "Moosa Ahmed",
+  approvedByDesignation: "Chairman",
+  selectedMonths: [],
 };
 
 const readText = (...values: unknown[]): string => {
@@ -59,7 +106,31 @@ const calculateDays = (start: string, end: string) => {
   return String(Math.floor((last.getTime() - first.getTime()) / 86400000) + 1);
 };
 
-export default function LeaveSalaryRelease() {
+const formatDaysToYearsMonths = (days: number): string => {
+  const years = Math.floor(days / 365);
+  const remainingDays = days % 365;
+  const months = Math.floor(remainingDays / 30);
+  
+  const parts = [];
+  if (years > 0) {
+    parts.push(`${years} year${years > 1 ? 's' : ''}`);
+  }
+  if (months > 0) {
+    parts.push(`${months} month${months > 1 ? 's' : ''}`);
+  }
+  
+  if (parts.length === 0) {
+    return `${days} days`;
+  }
+  
+  return parts.join(' ');
+};
+
+interface LeaveSalaryReleaseProps {
+  prefillData?: LeaveSalaryRequest;
+}
+
+export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleaseProps = {}) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
   const [employee, setEmployee] = useState<Employee | null>(null);
@@ -67,7 +138,8 @@ export default function LeaveSalaryRelease() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showEditor, setShowEditor] = useState(true);
-  const [requestNo] = useState(() => `LSR-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`);
+  const [requestNo] = useState(() => prefillData?.requestNo || `LSR-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`);
+  const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -85,6 +157,10 @@ export default function LeaveSalaryRelease() {
             name: readText(data.name, data.fullName, data.employeeName, data.staffName),
             occupation: readText(data.occupation, data.designation, data.position, data.jobTitle),
             site: readText(data.site, data.location, data.workSite, data.branch, data.shop),
+            wpNo: readText(data.wpNo, data.workPermitNo, data.workPermit),
+            employeeId: readText(data.employeeId, data.staffId, data.empId, data.employeeCode, doc.id),
+            nationality: readText(data.nationality, data.country, data.nationality),
+            joinDate: data.joinDate?.toDate() || data.dateOfJoining?.toDate() || null,
           };
         });
         if (active) setEmployees(rows.filter((row) => row.name || row.staffId));
@@ -99,25 +175,192 @@ export default function LeaveSalaryRelease() {
     return () => { active = false; };
   }, []);
 
+  // Prefill data when provided (for printing existing requests)
+  useEffect(() => {
+    if (prefillData) {
+      setSelectedEmployeeId(prefillData.employeeId);
+      setEmployee({
+        id: prefillData.employeeId,
+        staffId: prefillData.staffId,
+        name: prefillData.employeeName,
+        occupation: prefillData.occupation,
+        site: prefillData.site,
+        wpNo: prefillData.wpNo,
+        employeeId: prefillData.employeeId,
+      });
+      setRequest({
+        requestType: prefillData.requestType || 'upon_return',
+        startDate: prefillData.startDate,
+        returnedDate: prefillData.returnedDate,
+        noOfDays: prefillData.noOfDays,
+        remarks: prefillData.remarks,
+        preparedBy: prefillData.preparedBy,
+        preparedByDesignation: prefillData.preparedByDesignation || '',
+        checkedBy: prefillData.checkedBy,
+        checkedByDesignation: prefillData.checkedByDesignation || '',
+        approvedBy: prefillData.approvedBy,
+        approvedByDesignation: prefillData.approvedByDesignation || '',
+        lastLeaveReturnDate: prefillData.lastLeaveReturnDate || '',
+        totalDaysCompleted: prefillData.totalDaysCompleted || '',
+        accumulatedDays: prefillData.accumulatedDays || '',
+        salaryMonths: prefillData.salaryMonths || '',
+        selectedMonths: prefillData.selectedMonths || [],
+      });
+      setShowEditor(false); // Hide editor when viewing/printing
+    }
+  }, [prefillData]);
+
+  // Fetch leave history when request type changes to leave_salary_advance
+  useEffect(() => {
+    if (request.requestType === 'leave_salary_advance' && employee?.id) {
+      fetchLeaveHistory(employee.id);
+    }
+  }, [request.requestType]);
+
   const days = useMemo(
     () => request.noOfDays.trim() || calculateDays(request.startDate, request.returnedDate),
     [request.noOfDays, request.startDate, request.returnedDate]
   );
 
-  const update = (key: keyof RequestData, value: string) => {
+  const update = (key: keyof RequestData, value: string | string[]) => {
     setRequest((current) => ({ ...current, [key]: value }));
   };
 
   const chooseEmployee = (id: string) => {
     setSelectedEmployeeId(id);
     setEmployee(employees.find((item) => item.id === id) ?? null);
+    // If leave salary advance is selected, fetch leave history
+    if (request.requestType === 'leave_salary_advance') {
+      fetchLeaveHistory(id);
+    }
   };
+
+  const fetchLeaveHistory = async (employeeId: string) => {
+    try {
+      const today = new Date();
+      const joinDate = employee?.joinDate || null;
+      const nationality = employee?.nationality?.toLowerCase() || '';
+
+      console.log('Employee data:', { employeeId, joinDate, nationality });
+
+      // Fetch all leave requests using the same function as Annual Leave Plan
+      const allLeaveRequests = await getLeaveRequests();
+
+      // Find last COMPLETED annual leave return date (must be in the past)
+      const annualLeaveRequests = allLeaveRequests.filter(req =>
+        req.employeeId === employeeId &&
+        req.type === 'annual' &&
+        req.status === 'approved' &&
+        new Date(req.endDate) < today
+      );
+
+      console.log('Annual leave requests found:', annualLeaveRequests.length);
+
+      // Sort by return date descending
+      annualLeaveRequests.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime());
+
+      const lastReturnDate = annualLeaveRequests.length > 0
+        ? new Date(annualLeaveRequests[0].endDate)
+        : joinDate || new Date(); // Fallback to join date if no completed annual leave
+
+      console.log('Last return date:', lastReturnDate);
+
+      update('lastLeaveReturnDate', lastReturnDate.toISOString().split('T')[0]);
+
+      // Calculate total days completed (from last return date to today)
+      const daysSinceLastReturn = Math.floor((today.getTime() - lastReturnDate.getTime()) / (1000 * 60 * 60 * 24));
+      update('totalDaysCompleted', formatDaysToYearsMonths(daysSinceLastReturn));
+
+      // Calculate accumulated days based on nationality and leave accumulation rules (matching Annual Leave Plan)
+      // India, Sri Lanka, Maldives = 1 year, 30 days | Bangladesh, Nepal = 2 years, 60 days
+      const isLongTerm = nationality.includes('bangladesh') || nationality.includes('nepal');
+      const entitlementYears = isLongTerm ? 2 : 1;
+      const totalEntitlementDays = isLongTerm ? 60 : 30;
+      
+      // Formula: (days / 365) * entitlementYears * 30 days per year
+      // This allows accumulation over multiple cycles
+      const accumulatedDays = Math.min(
+        Math.floor((daysSinceLastReturn / 365) * entitlementYears * 30),
+        totalEntitlementDays * 10 // Cap at 10 cycles to prevent infinite accumulation
+      );
+
+      update('accumulatedDays', String(accumulatedDays));
+      console.log('Accumulated days:', accumulatedDays);
+    } catch (error) {
+      console.error('Error fetching leave history:', error);
+    }
+  };
+
+  const filteredEmployees = useMemo(() => {
+    if (!searchTerm) return employees;
+    const term = searchTerm.toLowerCase();
+    return employees.filter(
+      (emp) =>
+        emp.name.toLowerCase().includes(term) ||
+        emp.staffId.toLowerCase().includes(term)
+    );
+  }, [employees, searchTerm]);
 
   const updateDate = (key: "startDate" | "returnedDate", value: string) => {
     setRequest((current) => ({ ...current, [key]: value, noOfDays: "" }));
   };
 
   const print = () => window.print();
+
+  const saveRequest = async () => {
+    if (!employee) {
+      alert('Please select an employee');
+      return;
+    }
+    if (!request.startDate || !request.returnedDate) {
+      alert('Please fill in start date and returned date');
+      return;
+    }
+
+    try {
+      const leaveSalaryRequest: LeaveSalaryRequest = {
+        requestNo,
+        requestType: request.requestType,
+        employeeId: employee.id,
+        employeeName: employee.name,
+        staffId: employee.staffId,
+        wpNo: employee.wpNo,
+        occupation: employee.occupation,
+        site: employee.site,
+        startDate: request.startDate,
+        returnedDate: request.returnedDate,
+        noOfDays: days,
+        remarks: request.remarks,
+        preparedBy: request.preparedBy,
+        preparedByDesignation: request.preparedByDesignation,
+        checkedBy: request.checkedBy,
+        checkedByDesignation: request.checkedByDesignation,
+        approvedBy: request.approvedBy,
+        approvedByDesignation: request.approvedByDesignation,
+        lastLeaveReturnDate: request.lastLeaveReturnDate,
+        totalDaysCompleted: request.totalDaysCompleted,
+        accumulatedDays: request.accumulatedDays,
+        salaryMonths: request.salaryMonths,
+        selectedMonths: request.selectedMonths,
+        status: 'applied',
+        createdAt: new Date(),
+      };
+
+      console.log('Saving leave salary request:', leaveSalaryRequest);
+      const docRef = await addDoc(collection(db, 'leave_salary_requests'), {
+        ...leaveSalaryRequest,
+        createdAt: Timestamp.fromDate(leaveSalaryRequest.createdAt),
+      });
+      console.log('Document saved with ID:', docRef.id);
+
+      alert('Leave salary request saved successfully! You can view it on the Salary page.');
+      // Redirect to salary page
+      window.location.href = '/salary';
+    } catch (error) {
+      console.error('Error saving request:', error);
+      alert('Failed to save request. Please try again.');
+    }
+  };
 
   const field = (
     label: string,
@@ -152,9 +395,10 @@ export default function LeaveSalaryRelease() {
         .lsr-letterhead-copy{width:100%}.lsr-letterhead h1{font-size:14pt;margin:0 0 5px;font-weight:700}.lsr-letterhead p{font-size:8pt;margin:2px 0}
         .lsr-rule{border-top:1.2px solid #222;margin:2mm 0 13mm}
         .lsr-title{text-align:center;font-size:15pt;font-weight:700;text-decoration:underline;margin:0 0 15mm;letter-spacing:.2px}
+        .lsr-staff-grid{display:flex;flex-wrap:wrap;gap:8mm;margin-bottom:12mm}
+        .lsr-staff-grid .lsr-data-block{flex:1;min-width:0}
         .lsr-request-no{text-align:right;font-size:8pt;margin-top:-11mm;margin-bottom:8mm;color:#333}
         .lsr-section-title{font-size:11pt;font-weight:700;margin:0 0 5mm}
-        .lsr-staff-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7mm;margin-bottom:15mm}
         .lsr-data-block{min-width:0}.lsr-data-label{font-size:8.5pt;font-weight:700;display:block;margin-bottom:3mm}.lsr-data-value{min-height:8mm;border-bottom:1px solid #555;padding:1mm 0 2mm;overflow-wrap:anywhere}
         .lsr-leave-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7mm;margin-bottom:12mm}
         .lsr-remarks{margin:0 0 9mm}.lsr-remarks-line{border-bottom:1px solid #777;min-height:13mm;padding:2mm 0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -163,6 +407,9 @@ export default function LeaveSalaryRelease() {
         .lsr-signature{min-width:0}.lsr-signature-space{height:22mm}.lsr-signature-line{border-top:1px solid #333;padding-top:3mm;font-size:9pt;font-weight:700}
         .lsr-signature-name{font-size:9pt;margin-top:2mm}.lsr-signature-role{font-size:8pt;margin-top:1mm;color:#333}
         .lsr-bottom-note{position:absolute;left:17mm;right:17mm;bottom:10mm;border-top:1px solid #bbb;padding-top:3mm;text-align:center;font-size:7pt;color:#666}
+        .lsr-months-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+        .lsr-month-checkbox{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+        .lsr-month-checkbox input{cursor:pointer}
         @media(max-width:950px){.lsr-layout{grid-template-columns:1fr}.lsr-editor{max-height:none}}
         @page{size:A4 portrait;margin:0}
         @media print{
@@ -172,7 +419,7 @@ export default function LeaveSalaryRelease() {
         }
       `}</style>
 
-      <div className="lsr-toolbar">
+      <div className="lsr-toolbar no-print">
         <div>
           <h2>Leave Salary Releasing Request</h2>
           <p>Madihaa Company Pvt Ltd · HR Management</p>
@@ -181,6 +428,7 @@ export default function LeaveSalaryRelease() {
           <button className="lsr-btn lsr-btn-secondary" onClick={() => setShowEditor((value) => !value)}>
             {showEditor ? "Hide Form" : "Edit Details"}
           </button>
+          <button className="lsr-btn lsr-btn-secondary" onClick={saveRequest}>Save Request</button>
           <button className="lsr-btn lsr-btn-primary" onClick={print}>Print / Save PDF</button>
         </div>
       </div>
@@ -190,28 +438,110 @@ export default function LeaveSalaryRelease() {
           <aside className="lsr-editor">
             <h3>Staff Details</h3>
             <label className="lsr-field">
+              <span>Search Staff</span>
+              <input
+                type="text"
+                placeholder="Search by name or staff ID..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+              />
+            </label>
+            <label className="lsr-field">
               <span>Select Staff</span>
               <select value={selectedEmployeeId} onChange={(event) => chooseEmployee(event.target.value)}>
                 <option value="">Select employee</option>
-                {employees.map((item) => (
+                {filteredEmployees.map((item) => (
                   <option key={item.id} value={item.id}>{item.staffId} - {item.name}</option>
                 ))}
               </select>
             </label>
             {loading && <p>Loading employees...</p>}
             {error && <p className="lsr-error">{error}</p>}
-            <h3>Leave Details</h3>
-            {field("Start Date", request.startDate, (value) => updateDate("startDate", value), "date")}
-            {field("Returned Date", request.returnedDate, (value) => updateDate("returnedDate", value), "date")}
-            {field("No. of Days (auto-calculated; editable)", request.noOfDays || calculateDays(request.startDate, request.returnedDate), (value) => update("noOfDays", value), "number")}
+            <h3>Request Type</h3>
+            <label className="lsr-field">
+              <span>Request Type</span>
+              <select
+                value={request.requestType}
+                onChange={(e) => update("requestType", e.target.value)}
+              >
+                <option value="upon_return">Upon Return After Leave</option>
+                <option value="leave_salary_advance">Leave Salary Advance</option>
+              </select>
+            </label>
+
+            {request.requestType === 'upon_return' && (
+              <>
+                <h3>Leave Details</h3>
+                {field("Start Date", request.startDate, (value) => updateDate("startDate", value), "date")}
+                {field("Returned Date", request.returnedDate, (value) => updateDate("returnedDate", value), "date")}
+                {field("No. of Days (auto-calculated; editable)", request.noOfDays || calculateDays(request.startDate, request.returnedDate), (value) => update("noOfDays", value), "number")}
+              </>
+            )}
+
+            {request.requestType === 'leave_salary_advance' && (
+              <>
+                <h3>Leave Salary Advance Details</h3>
+                {field("Last Leave Return Date", request.lastLeaveReturnDate || '', (value) => update("lastLeaveReturnDate", value), "date")}
+                {field("Total Days Completed", request.totalDaysCompleted || '', (value) => update("totalDaysCompleted", value))}
+                {field("Accumulated Days", request.accumulatedDays || '', (value) => update("accumulatedDays", value))}
+                <label className="lsr-field">
+                  <span>Salary Months to Pay</span>
+                  <select
+                    value={request.salaryMonths || '1'}
+                    onChange={(e) => {
+                      update("salaryMonths", e.target.value);
+                      // Reset selected months when changing count
+                      update("selectedMonths", []);
+                    }}
+                  >
+                    <option value="1">1 Month</option>
+                    <option value="2">2 Months</option>
+                    <option value="3">3 Months</option>
+                    <option value="4">4 Months</option>
+                    <option value="5">5 Months</option>
+                    <option value="6">6 Months</option>
+                  </select>
+                </label>
+                
+                {request.salaryMonths && parseInt(request.salaryMonths) > 0 && (
+                  <label className="lsr-field">
+                    <span>Select Months</span>
+                    <div className="lsr-months-grid">
+                      {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((month) => (
+                        <label key={month} className="lsr-month-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={request.selectedMonths?.includes(month) || false}
+                            onChange={(e) => {
+                              const current = request.selectedMonths || [];
+                              if (e.target.checked) {
+                                if (current.length < parseInt(request.salaryMonths || '1')) {
+                                  update("selectedMonths", [...current, month]);
+                                }
+                              } else {
+                                update("selectedMonths", current.filter(m => m !== month));
+                              }
+                            }}
+                          />
+                          {month}
+                        </label>
+                      ))}
+                    </div>
+                  </label>
+                )}
+              </>
+            )}
             <label className="lsr-field">
               <span>Remarks</span>
               <textarea value={request.remarks} onChange={(event) => update("remarks", event.target.value)} rows={4} />
             </label>
             <h3>Prepared / Checked / Approved</h3>
             {field("Prepared By", request.preparedBy, (value) => update("preparedBy", value))}
+            {field("Prepared By Designation", request.preparedByDesignation, (value) => update("preparedByDesignation", value))}
             {field("Checked By", request.checkedBy, (value) => update("checkedBy", value))}
+            {field("Checked By Designation", request.checkedByDesignation, (value) => update("checkedByDesignation", value))}
             {field("Approved By", request.approvedBy, (value) => update("approvedBy", value))}
+            {field("Approved By Designation", request.approvedByDesignation, (value) => update("approvedByDesignation", value))}
           </aside>
         )}
 
@@ -233,16 +563,34 @@ export default function LeaveSalaryRelease() {
             <h3 className="lsr-section-title">Staff details</h3>
             <div className="lsr-staff-grid">
               <div className="lsr-data-block"><span className="lsr-data-label">Name</span><div className="lsr-data-value">{employee?.name || ""}</div></div>
+              <div className="lsr-data-block"><span className="lsr-data-label">Staff ID</span><div className="lsr-data-value">{employee?.staffId || ""}</div></div>
+              <div className="lsr-data-block"><span className="lsr-data-label">WP No</span><div className="lsr-data-value">{employee?.wpNo || ""}</div></div>
               <div className="lsr-data-block"><span className="lsr-data-label">Occupation</span><div className="lsr-data-value">{employee?.occupation || ""}</div></div>
               <div className="lsr-data-block"><span className="lsr-data-label">Site / Location</span><div className="lsr-data-value">{employee?.site || ""}</div></div>
             </div>
 
-            <h3 className="lsr-section-title">Leave details</h3>
-            <div className="lsr-leave-grid">
-              <div className="lsr-data-block"><span className="lsr-data-label">Start date</span><div className="lsr-data-value">{displayDate(request.startDate)}</div></div>
-              <div className="lsr-data-block"><span className="lsr-data-label">Returned date</span><div className="lsr-data-value">{displayDate(request.returnedDate)}</div></div>
-              <div className="lsr-data-block"><span className="lsr-data-label">No. of days</span><div className="lsr-data-value">{days}</div></div>
-            </div>
+            {request.requestType === 'upon_return' && (
+              <>
+                <h3 className="lsr-section-title">Leave details</h3>
+                <div className="lsr-leave-grid">
+                  <div className="lsr-data-block"><span className="lsr-data-label">Start date</span><div className="lsr-data-value">{displayDate(request.startDate)}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">Returned date</span><div className="lsr-data-value">{displayDate(request.returnedDate)}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">No. of days</span><div className="lsr-data-value">{days}</div></div>
+                </div>
+              </>
+            )}
+
+            {request.requestType === 'leave_salary_advance' && (
+              <>
+                <h3 className="lsr-section-title">Leave Salary Advance Details</h3>
+                <div className="lsr-leave-grid">
+                  <div className="lsr-data-block"><span className="lsr-data-label">Last Leave Return Date</span><div className="lsr-data-value">{displayDate(request.lastLeaveReturnDate || '')}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">Total Days Completed</span><div className="lsr-data-value">{request.totalDaysCompleted}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">Accumulated Days</span><div className="lsr-data-value">{request.accumulatedDays}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">Leave Salary Paid Months</span><div className="lsr-data-value">{request.salaryMonths} Month(s) - {request.selectedMonths?.join(', ') || 'Not selected'}</div></div>
+                </div>
+              </>
+            )}
 
             <div className="lsr-remarks">
               <h3 className="lsr-section-title">Remarks</h3>
@@ -250,7 +598,10 @@ export default function LeaveSalaryRelease() {
             </div>
 
             <p className="lsr-request-text">
-              Kindly arrange to release the leave salary for {employee?.name || "…………………………………."} for the above employee.
+              {request.requestType === 'leave_salary_advance'
+                ? `Kindly arrange to release the leave salary advance for ${employee?.name || "…………………………………."} for ${request.salaryMonths || '1'} month(s) as per the accumulated leave days.`
+                : `Kindly arrange to release the leave salary for ${employee?.name || "…………………………………."} for the above employee.`
+              }
             </p>
 
             <div className="lsr-signatures">
@@ -258,19 +609,19 @@ export default function LeaveSalaryRelease() {
                 <div className="lsr-signature-space" />
                 <div className="lsr-signature-line">Prepared by:</div>
                 <div className="lsr-signature-name">{request.preparedBy}</div>
-                <div className="lsr-signature-role">HR Executive</div>
+                <div className="lsr-signature-role">{request.preparedByDesignation}</div>
               </div>
               <div className="lsr-signature">
                 <div className="lsr-signature-space" />
                 <div className="lsr-signature-line">Checked by:</div>
                 <div className="lsr-signature-name">{request.checkedBy}</div>
-                <div className="lsr-signature-role">Office Manager</div>
+                <div className="lsr-signature-role">{request.checkedByDesignation}</div>
               </div>
               <div className="lsr-signature">
                 <div className="lsr-signature-space" />
                 <div className="lsr-signature-line">Approved by:</div>
                 <div className="lsr-signature-name">{request.approvedBy}</div>
-                <div className="lsr-signature-role">Chairman</div>
+                <div className="lsr-signature-role">{request.approvedByDesignation}</div>
               </div>
             </div>
 

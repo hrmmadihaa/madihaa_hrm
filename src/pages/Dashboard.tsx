@@ -9,6 +9,7 @@ import { getLeaveRequests } from '../lib/leave';
 import { getAttendanceStats } from '../lib/attendance';
 import { getAllWorkLocations } from '../lib/workLocation';
 import { subscribeToRecentActivities } from '../lib/activityLog';
+import { getAllTicketRequests } from '../lib/ticket';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useNavigate } from 'react-router-dom';
@@ -31,7 +32,9 @@ export const Dashboard = () => {
   const [expandedProbationSection, setExpandedProbationSection] = useState(false);
   const [expandedBirthdaySection, setExpandedBirthdaySection] = useState(false);
   const [expandedAnniversarySection, setExpandedAnniversarySection] = useState(false);
+  const [expandedReturningStaffSection, setExpandedReturningStaffSection] = useState(false);
   const [upcomingNewHires, setUpcomingNewHires] = useState<any[]>([]);
+  const [returningStaff, setReturningStaff] = useState<any[]>([]);
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
   const [showAllActivities, setShowAllActivities] = useState(false);
   const [userEmailToName, setUserEmailToName] = useState<Record<string, string>>({});
@@ -43,6 +46,7 @@ export const Dashboard = () => {
     loadAttendanceStats();
     loadWorkLocations();
     loadUpcomingNewHires();
+    loadReturningStaff();
 
     // Subscribe to recent activities
     const unsubscribe = subscribeToRecentActivities((activities) => {
@@ -96,6 +100,84 @@ export const Dashboard = () => {
       setUpcomingNewHires(candidatesData);
     } catch (error) {
       console.error('Error loading upcoming new hires:', error);
+    }
+  };
+
+  const loadReturningStaff = async () => {
+    console.log('loadReturningStaff called');
+    try {
+      const [tickets, leaveRequests, empData] = await Promise.all([
+        getAllTicketRequests(),
+        getLeaveRequests(),
+        getEmployees()
+      ]);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      console.log('All tickets:', tickets.length);
+      console.log('Round-trip tickets:', tickets.filter((t: any) => t.ticketType === 'round_trip'));
+      console.log('Tickets with return dates:', tickets.filter((t: any) => t.returnDate));
+      console.log('All leave requests:', leaveRequests.length);
+
+      // Filter for round-trip tickets with return dates in the next 30 days
+      const ticketReturningStaff = tickets.filter((ticket: any) => {
+        if (ticket.ticketType !== 'round_trip' || !ticket.returnDate) return false;
+        const returnDate = new Date(ticket.returnDate);
+        const daysUntilReturn = Math.ceil((returnDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        console.log(`Ticket ${ticket.id}: returnDate=${ticket.returnDate}, daysUntilReturn=${daysUntilReturn}`);
+        return daysUntilReturn >= 0 && daysUntilReturn <= 30;
+      });
+
+      // Add employee names to tickets
+      const ticketStaffWithNames = ticketReturningStaff.map((ticket: any) => {
+        const employee = empData.find((e: any) => e.id === ticket.employeeId || e.employeeId === ticket.employeeId);
+        return {
+          ...ticket,
+          employeeName: employee?.fullName || ticket.employeeId || 'Unknown Employee',
+          source: 'ticket'
+        };
+      });
+
+      // Filter for approved leave requests with return dates in the next 30 days
+      const leaveReturningStaff = leaveRequests.filter((leave: any) => {
+        if (leave.status !== 'approved' || !leave.endDate) return false;
+        const returnDate = new Date(leave.endDate);
+        const daysUntilReturn = Math.ceil((returnDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        console.log(`Leave ${leave.id}: endDate=${leave.endDate}, daysUntilReturn=${daysUntilReturn}`);
+        return daysUntilReturn >= 0 && daysUntilReturn <= 30;
+      });
+
+      // Add employee names to leave requests
+      const leaveStaffWithNames = leaveReturningStaff.map((leave: any) => {
+        const employee = empData.find((e: any) => e.id === leave.employeeId || e.employeeId === leave.employeeId);
+        return {
+          ...leave,
+          employeeName: employee?.fullName || leave.employeeId || 'Unknown Employee',
+          source: 'leave',
+          returnDate: leave.endDate,
+          destinationCity: leave.leaveType || 'Leave',
+          departureCity: 'Return'
+        };
+      });
+
+      // Combine both sources and remove duplicates (by employeeId)
+      const allReturningStaff = [...ticketStaffWithNames, ...leaveStaffWithNames];
+      const uniqueReturningStaff = allReturningStaff.filter((staff, index, self) =>
+        index === self.findIndex(s => s.employeeId === staff.employeeId)
+      );
+
+      console.log('Filtered returning staff with names:', uniqueReturningStaff);
+
+      // Sort by return date
+      uniqueReturningStaff.sort((a: any, b: any) => {
+        const dateA = new Date(a.returnDate);
+        const dateB = new Date(b.returnDate);
+        return dateA.getTime() - dateB.getTime();
+      });
+
+      setReturningStaff(uniqueReturningStaff);
+    } catch (error) {
+      console.error('Error loading returning staff:', error);
     }
   };
 
@@ -622,6 +704,66 @@ export const Dashboard = () => {
               <div className="text-center py-8">
                 <Plane className="w-12 h-12 text-secondary-400 mx-auto mb-2" />
                 <p className="text-secondary-600">No upcoming new hires</p>
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
+      </div>
+
+      {/* Returning Staff */}
+      <div>
+        <Card>
+          <CardHeader>
+          <div
+            className="flex items-center justify-between cursor-pointer hover:bg-secondary-50 transition-colors p-2 -m-2 rounded"
+            onClick={() => setExpandedReturningStaffSection(!expandedReturningStaffSection)}
+          >
+            <div>
+              <h2 className="text-lg font-semibold text-secondary-900">Returning Staff (Holiday Ending)</h2>
+              <p className="text-sm text-secondary-600">{returningStaff.length} staff returning in next 30 days <span className="text-xs text-primary-600">(Click to expand)</span></p>
+            </div>
+            <div className={`transform transition-transform ${expandedReturningStaffSection ? 'rotate-180' : ''}`}>
+              <ChevronDown className="w-5 h-5 text-secondary-600" />
+            </div>
+          </div>
+        </CardHeader>
+        {expandedReturningStaffSection && (
+          <CardContent className="py-2">
+            {returningStaff.length > 0 ? (
+              <div className="space-y-3">
+                {returningStaff.map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="flex items-center justify-between p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
+                  >
+                    <div className="flex items-center space-x-4">
+                      <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                        <Plane className="w-5 h-5 text-green-600" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-secondary-900">{ticket.employeeName || 'Unknown Employee'}</p>
+                        <p className="text-sm text-secondary-600">{ticket.destinationCity} → {ticket.departureCity}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-medium text-secondary-900">Returning {formatDate(new Date(ticket.returnDate))}</p>
+                        <p className="text-xs text-secondary-600">
+                          {ticket.flightNumber ? `Flight ${ticket.flightNumber}` : 'Flight TBD'}
+                        </p>
+                      </div>
+                      <span className={`px-3 py-1 text-xs font-medium rounded-full ${ticket.source === 'ticket' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
+                        {ticket.source === 'ticket' ? 'Round Trip' : 'Leave'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <Plane className="w-12 h-12 text-secondary-400 mx-auto mb-2" />
+                <p className="text-secondary-600">No returning staff in next 30 days</p>
               </div>
             )}
           </CardContent>

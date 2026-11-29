@@ -4,7 +4,7 @@ import {
   Menu, X, User, LogOut, Settings,
   LayoutDashboard, Users, Calendar, CalendarCheck,
   DollarSign, Clock, BarChart, FileText, GraduationCap,
-  Trophy, RefreshCw, UserCog, Building2, MapPin, Network, CalendarDays, Gift, AlertTriangle, Fuel, Wallet, Mail, Globe, Minus, Stethoscope, BookOpen, CheckSquare
+  Trophy, RefreshCw, UserCog, Building2, MapPin, Network, CalendarDays, Gift, AlertTriangle, Fuel, Wallet, Mail, Globe, Minus, Stethoscope, BookOpen, CheckSquare, Monitor, Folder, ChevronDown, ChevronRight, Repeat
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/Button';
@@ -16,6 +16,7 @@ import { NotificationBanner } from '../NotificationBanner';
 
 export const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [itMenuOpen, setItMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
 
   // Simplified navigation for employee role
@@ -34,6 +35,16 @@ export const Layout: React.FC = () => {
   const adminNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'My Tasks', href: '/my-tasks', icon: CheckSquare },
+    ...(user?.role === 'super_admin' ? [{ name: 'Recurring Templates', href: '/recurring-templates', icon: Repeat }] : []),
+    { 
+      name: 'IT Portal', 
+      icon: Monitor, 
+      submenu: [
+        { name: 'IT Requests', href: '/it-portal', icon: Monitor },
+        { name: 'IT Assets', href: '/it-assets', icon: Monitor },
+        { name: 'IT Access', href: '/it-access', icon: Folder }
+      ]
+    },
     { name: 'Employees', href: '/employees', icon: Users },
     { name: 'Xpats Staff', href: '/xpats-staff', icon: Globe },
     { name: 'Attendance', href: '/attendance', icon: Calendar },
@@ -46,6 +57,7 @@ export const Layout: React.FC = () => {
     { name: 'Medical Requisitions', href: '/medical-requisitions', icon: Stethoscope },
     { name: 'Overtime', href: '/overtime', icon: Clock },
     { name: 'Petrol Requests', href: '/petrol-requests', icon: Fuel },
+    { name: 'Fleet', href: '/fleet', icon: Fuel },
     { name: 'Salary', href: '/salary', icon: Wallet },
     { name: 'Forms & Letters', href: '/forms-letters', icon: Mail },
     { name: 'Reports', href: '/reports', icon: BarChart },
@@ -131,6 +143,40 @@ export const Layout: React.FC = () => {
               <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
                 {navigation.map((item) => {
                   const Icon = item.icon;
+                  if ('submenu' in item) {
+                    return (
+                      <div key={item.name}>
+                        <button
+                          onClick={() => setItMenuOpen(!itMenuOpen)}
+                          className="w-full flex items-center justify-between space-x-3 px-4 py-3 text-sm font-medium rounded-lg text-secondary-700 hover:bg-primary-50 hover:text-primary-700 transition-colors"
+                        >
+                          <div className="flex items-center space-x-3">
+                            <Icon className="w-5 h-5" />
+                            <span>{item.name}</span>
+                          </div>
+                          {itMenuOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        </button>
+                        {itMenuOpen && (
+                          <div className="ml-8 mt-1 space-y-1">
+                            {item.submenu.map((subItem) => {
+                              const SubIcon = subItem.icon;
+                              return (
+                                <a
+                                  key={subItem.name}
+                                  href={subItem.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className="flex items-center space-x-3 px-4 py-2 text-sm font-medium rounded-lg text-secondary-600 hover:bg-primary-50 hover:text-primary-700 transition-colors"
+                                >
+                                  <SubIcon className="w-4 h-4" />
+                                  <span>{subItem.name}</span>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   return (
                     <a
                       key={item.name}
@@ -207,6 +253,39 @@ export const Layout: React.FC = () => {
           <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
             {navigation.map((item) => {
               const Icon = item.icon;
+              if ('submenu' in item) {
+                return (
+                  <div key={item.name}>
+                    <button
+                      onClick={() => setItMenuOpen(!itMenuOpen)}
+                      className="w-full flex items-center justify-between space-x-3 px-4 py-3 text-sm font-medium rounded-lg text-secondary-700 hover:bg-primary-50 hover:text-primary-700 transition-colors"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Icon className="w-5 h-5" />
+                        <span>{item.name}</span>
+                      </div>
+                      {itMenuOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                    </button>
+                    {itMenuOpen && (
+                      <div className="ml-8 mt-1 space-y-1">
+                        {item.submenu.map((subItem) => {
+                          const SubIcon = subItem.icon;
+                          return (
+                            <a
+                              key={subItem.name}
+                              href={subItem.href}
+                              className="flex items-center space-x-3 px-4 py-2 text-sm font-medium rounded-lg text-secondary-600 hover:bg-primary-50 hover:text-primary-700 transition-colors"
+                            >
+                              <SubIcon className="w-4 h-4" />
+                              <span>{subItem.name}</span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
               return (
                 <a
                   key={item.name}

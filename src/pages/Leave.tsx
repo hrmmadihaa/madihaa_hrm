@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, Plus, X, Eye, Check, X as XIcon, CheckSquare, Square, Upload, FileText } from 'lucide-react';
+import { Calendar, Plus, X, Eye, Check, X as XIcon, CheckSquare, Square, Upload, FileText, Edit2, Plane } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { AirportAutocomplete } from '../components/AirportAutocomplete';
 import { ExportButton } from '../components/ExportButton';
-import { createLeaveRequest, cancelLeaveRequest, getLeaveRequests, validateLeaveRequest, calculateLeaveDays, approveLeaveRequest, rejectLeaveRequest, deleteLeaveRequest, bulkDeleteLeaveRequests, detectDuplicateLeaves } from '../lib/leave';
+import { createLeaveRequest, cancelLeaveRequest, getLeaveRequests, validateLeaveRequest, calculateLeaveDays, approveLeaveRequest, rejectLeaveRequest, deleteLeaveRequest, bulkDeleteLeaveRequests, detectDuplicateLeaves, updateLeaveRequest } from '../lib/leave';
 import { useAuth } from '../contexts/AuthContext';
 import { getEmployees } from '../lib/employees';
 import { getAllWorkLocations } from '../lib/workLocation';
@@ -25,12 +25,27 @@ import { uploadFile } from '../lib/cloudinary';
 export const Leave = () => {
   const { user } = useAuth();
   const { can } = usePermissions();
-  
+
+  // Helper function to safely convert any date format to Date object
+  const safeDateToDate = (date: any): Date => {
+    if (!date) return new Date();
+    if (date instanceof Date) return date;
+    if (typeof date === 'object' && date.seconds !== undefined && date.nanoseconds !== undefined) {
+      return new Date(date.seconds * 1000 + date.nanoseconds / 1000000);
+    }
+    if (typeof date === 'object' && typeof date.toDate === 'function') {
+      return date.toDate();
+    }
+    if (typeof date === 'string') return new Date(date);
+    if (typeof date === 'number') return new Date(date);
+    return new Date();
+  };
+
   // Debug: Log user role and permissions
   console.log('Leave - User:', user);
   console.log('Leave - User role:', user?.role);
   console.log('Leave - Can request leave:', can(PERMISSIONS.LEAVE_REQUEST));
-  
+
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected' | 'tickets' | 'annual_plan' | 'dashboard'>('dashboard');
@@ -87,6 +102,7 @@ export const Leave = () => {
   const [ticketFile, setTicketFile] = useState<File | null>(null);
   const [ticketUploading, setTicketUploading] = useState(false);
   const [dashboardFilter, setDashboardFilter] = useState<'all' | '5' | '10' | '15' | 'upcoming'>('all');
+  const [editModal, setEditModal] = useState<{ show: boolean; request: LeaveRequest | null }>({ show: false, request: null });
 
   const loadData = useCallback(async () => {
     try {
@@ -242,11 +258,11 @@ export const Leave = () => {
   const calculateAnnualLeaveAccumulation = () => {
     const accumulationData = employees.map(emp => {
       const nationality = emp.country?.toLowerCase() || '';
-      const isBangladeshi = nationality.includes('bangladesh');
       
-      // Entitlement period: 1 year for Indian/Maldivian, 2 years for Bangladeshi
-      const entitlementYears = isBangladeshi ? 2 : 1;
-      const totalEntitlementDays = isBangladeshi ? 60 : 30; // 60 days for Bangladeshi (2 years), 30 days for others (1 year)
+      // Entitlement: India, Sri Lanka, Maldives = 1 year, 30 days | Bangladesh, Nepal = 2 years, 60 days
+      const isLongTerm = nationality.includes('bangladesh') || nationality.includes('nepal');
+      const entitlementYears = isLongTerm ? 2 : 1;
+      const totalEntitlementDays = isLongTerm ? 60 : 30;
       
       // Find last COMPLETED annual leave return date (must be in the past)
       const today = new Date();
@@ -268,10 +284,11 @@ export const Leave = () => {
       const daysSinceLastReturn = Math.floor((today.getTime() - lastReturnDate.getTime()) / (1000 * 60 * 60 * 24));
       
       // Calculate accumulated days based on entitlement period
-      const daysPerYear = 30;
+      // Formula: (days / 365) * entitlementYears * 30 days per year
+      // This allows accumulation over multiple cycles
       const accumulatedDays = Math.min(
-        Math.floor((daysSinceLastReturn / 365) * daysPerYear * entitlementYears),
-        totalEntitlementDays
+        Math.floor((daysSinceLastReturn / 365) * entitlementYears * 30),
+        totalEntitlementDays * 10 // Cap at 10 cycles to prevent infinite accumulation
       );
       
       // Calculate days taken since last return (excluding the leave that established the last return date)
@@ -1484,16 +1501,141 @@ export const Leave = () => {
 
   const handleOpenTicketForm = (leave: LeaveRequest) => {
     setSelectedLeaveForTicket(leave);
+    const startDate = safeDateToDate(leave.startDate);
+    const endDate = safeDateToDate(leave.endDate);
     setTicketFormData({
       departureCity: '',
       destinationCity: '',
-      departureDate: leave.startDate instanceof Date ? leave.startDate.toISOString().split('T')[0] : new Date(leave.startDate).toISOString().split('T')[0],
-      returnDate: leave.endDate instanceof Date ? leave.endDate.toISOString().split('T')[0] : new Date(leave.endDate).toISOString().split('T')[0],
+      departureDate: startDate.toISOString().split('T')[0],
+      returnDate: endDate.toISOString().split('T')[0],
       ticketType: 'round_trip',
       passengers: 1,
       specialRequests: ''
     });
     setShowTicketForm(true);
+  };
+
+  const handleOpenEditModal = (request: LeaveRequest) => {
+    console.log('Opening edit modal for request:', request);
+    console.log('request.startDate:', request.startDate);
+    console.log('request.endDate:', request.endDate);
+
+    const safeDateToString = (date: any): string => {
+      if (!date) {
+        console.log('Date is null/undefined');
+        return '';
+      }
+      if (date instanceof Date) {
+        if (isNaN(date.getTime())) {
+          console.log('Date is invalid Date object');
+          return '';
+        }
+        return date.toISOString().split('T')[0];
+      }
+      // Handle Firestore Timestamp objects
+      if (typeof date === 'object' && date.seconds !== undefined && date.nanoseconds !== undefined) {
+        const d = new Date(date.seconds * 1000 + date.nanoseconds / 1000000);
+        if (isNaN(d.getTime())) {
+          console.log('Firestore timestamp is invalid');
+          return '';
+        }
+        return d.toISOString().split('T')[0];
+      }
+      if (typeof date === 'object' && typeof date.toDate === 'function') {
+        const d = date.toDate();
+        if (isNaN(d.getTime())) {
+          console.log('Firestore timestamp is invalid');
+          return '';
+        }
+        return d.toISOString().split('T')[0];
+      }
+      if (typeof date === 'string') {
+        const d = new Date(date);
+        if (isNaN(d.getTime())) {
+          console.log('String date is invalid');
+          return '';
+        }
+        return d.toISOString().split('T')[0];
+      }
+      if (typeof date === 'number') {
+        const d = new Date(date);
+        if (isNaN(d.getTime())) {
+          console.log('Number date is invalid');
+          return '';
+        }
+        return d.toISOString().split('T')[0];
+      }
+      console.log('Unknown date type:', typeof date, date);
+      return '';
+    };
+
+    const startDateStr = safeDateToString(request.startDate);
+    const endDateStr = safeDateToString(request.endDate);
+    console.log('Setting form data:', { employeeId: request.employeeId, type: request.type, startDate: startDateStr, endDate: endDateStr, reason: request.reason });
+    setSelectedEmployeeId(request.employeeId);
+    setNewLeaveType(request.type);
+    setNewStartDate(startDateStr);
+    setNewEndDate(endDateStr);
+    setNewReason(request.reason);
+    setTicketRequired(request.ticketRequired || false);
+    if (startDateStr && endDateStr) {
+      setNewDays(calculateLeaveDays(new Date(startDateStr), new Date(endDateStr)));
+    }
+    setShowLeaveForm(true);
+    setEditModal({ show: true, request });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editModal.request) return;
+    try {
+      console.log('Saving edit:', { newStartDate, newEndDate, newReason, ticketRequired });
+      const days = calculateLeaveDays(new Date(newStartDate), new Date(newEndDate));
+      await updateLeaveRequest(editModal.request.id, {
+        startDate: new Date(newStartDate),
+        endDate: new Date(newEndDate),
+        days,
+        reason: newReason,
+        ticketRequired,
+        amendedBy: user?.displayName || user?.email,
+        amendedDate: new Date()
+      });
+      await logActivity(
+        'updated',
+        'leave_request',
+        editModal.request.id,
+        `Edited leave request for employee ${editModal.request.employeeId}`
+      );
+      // Force a complete reload
+      await loadData();
+      // Small delay to ensure UI updates
+      await new Promise(resolve => setTimeout(resolve, 500));
+      setShowLeaveForm(false);
+      setEditModal({ show: false, request: null });
+    } catch (error) {
+      console.error('Error updating leave request:', error);
+      alert('Error updating leave request');
+    }
+  };
+
+  const handleMarkTicketBooked = async (request: LeaveRequest) => {
+    if (!confirm(`Mark ticket as booked for ${request.employeeId}?`)) return;
+    try {
+      await updateLeaveRequest(request.id, {
+        ticketUrl: 'booked',
+        amendedBy: user?.displayName || user?.email,
+        amendedDate: new Date()
+      });
+      await logActivity(
+        'updated',
+        'leave_request',
+        request.id,
+        `Marked ticket as booked for employee ${request.employeeId}`
+      );
+      await loadData();
+    } catch (error) {
+      console.error('Error marking ticket as booked:', error);
+      alert('Error marking ticket as booked');
+    }
   };
 
   const handleCloseTicketForm = () => {
@@ -1855,30 +1997,41 @@ export const Leave = () => {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div>
                 <label className="block text-sm font-medium text-secondary-700 mb-1">Employee</label>
-                <input
-                  type="text"
-                  placeholder="Search employee..."
-                  value={employeeSearch}
-                  onChange={(e) => setEmployeeSearch(e.target.value)}
-                  className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 mb-2"
-                />
-                <select
-                  value={selectedEmployeeId}
-                  onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                  className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                >
-                  <option value="">Select Employee</option>
-                  {employees
-                    .filter(emp => 
-                      emp.fullName?.toLowerCase().includes(employeeSearch.toLowerCase()) ||
-                      emp.employeeId?.toLowerCase().includes(employeeSearch.toLowerCase())
-                    )
-                    .map(emp => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.fullName}
-                    </option>
-                  ))}
-                </select>
+                {editModal.request ? (
+                  <input
+                    type="text"
+                    value={employees.find(e => e.id === selectedEmployeeId)?.fullName || selectedEmployeeId}
+                    disabled
+                    className="w-full px-4 py-2 border border-secondary-300 rounded-lg bg-secondary-100"
+                  />
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Search employee..."
+                      value={employeeSearch}
+                      onChange={(e) => setEmployeeSearch(e.target.value)}
+                      className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 mb-2"
+                    />
+                    <select
+                      value={selectedEmployeeId}
+                      onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                      className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    >
+                      <option value="">Select Employee</option>
+                      {employees
+                        .filter(emp =>
+                          emp.fullName?.toLowerCase().includes(employeeSearch.toLowerCase()) ||
+                          emp.employeeId?.toLowerCase().includes(employeeSearch.toLowerCase())
+                        )
+                        .map(emp => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-secondary-700 mb-1">Leave Type</label>
@@ -1985,10 +2138,10 @@ export const Leave = () => {
             )}
 
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button onClick={handleLeaveSubmit} loading={submittingLeave} className="flex-1 sm:flex-none">
-                Submit Leave Request
+              <Button onClick={editModal.request ? handleSaveEdit : handleLeaveSubmit} loading={submittingLeave} className="flex-1 sm:flex-none">
+                {editModal.request ? 'Update Leave Request' : 'Submit Leave Request'}
               </Button>
-              <Button variant="secondary" onClick={openLeaveForm} className="flex-1 sm:flex-none">
+              <Button variant="secondary" onClick={() => { openLeaveForm(); setEditModal({ show: false, request: null }); }} className="flex-1 sm:flex-none">
                 Cancel
               </Button>
             </div>
@@ -1999,34 +2152,42 @@ export const Leave = () => {
       {/* Today's Statistics Cards - Only for managers/admins */}
       {user?.role !== 'employee' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm text-secondary-600">Today on Leave</p>
-              <p className="text-2xl font-bold text-blue-600">{leaveRequests.filter(r => r.status === 'approved' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
-              <p className="text-xs text-secondary-500">employees</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm text-secondary-600">Today on Duty</p>
-              <p className="text-2xl font-bold text-green-600">{employees.length - leaveRequests.filter(r => r.status === 'approved' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
-              <p className="text-xs text-secondary-500">employees</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm text-secondary-600">Today on Sick Leave</p>
-              <p className="text-2xl font-bold text-purple-600">{leaveRequests.filter(r => r.status === 'approved' && r.type === 'medical' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
-              <p className="text-xs text-secondary-500">employees</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm text-secondary-600">Pending Requests</p>
-              <p className="text-2xl font-bold text-yellow-600">{leaveRequests.filter(r => r.status === 'pending').length}</p>
-              <p className="text-xs text-secondary-500">awaiting approval</p>
-            </CardContent>
-          </Card>
+          <div className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => { setActiveTab('approved'); setSelectedTypeFilter('all'); }}>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-sm text-secondary-600">Today on Leave</p>
+                <p className="text-2xl font-bold text-blue-600">{leaveRequests.filter(r => r.status === 'approved' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
+                <p className="text-xs text-secondary-500">employees</p>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => { setActiveTab('approved'); setSelectedTypeFilter('all'); }}>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-sm text-secondary-600">Today on Duty</p>
+                <p className="text-2xl font-bold text-green-600">{employees.length - leaveRequests.filter(r => r.status === 'approved' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
+                <p className="text-xs text-secondary-500">employees</p>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => { setActiveTab('approved'); setSelectedTypeFilter('medical'); }}>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-sm text-secondary-600">Today on Sick Leave</p>
+                <p className="text-2xl font-bold text-purple-600">{leaveRequests.filter(r => r.status === 'approved' && r.type === 'medical' && new Date(r.startDate) <= new Date() && new Date(r.endDate) >= new Date()).length}</p>
+                <p className="text-xs text-secondary-500">employees</p>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => { setActiveTab('pending'); setSelectedTypeFilter('all'); }}>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-sm text-secondary-600">Pending Requests</p>
+                <p className="text-2xl font-bold text-yellow-600">{leaveRequests.filter(r => r.status === 'pending').length}</p>
+                <p className="text-xs text-secondary-500">awaiting approval</p>
+              </CardContent>
+            </Card>
+          </div>
           <Card>
             <CardContent className="p-4">
               <p className="text-sm text-secondary-600">Total Employees</p>
@@ -2250,7 +2411,7 @@ export const Leave = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-sm text-secondary-900">
-                            {formatDate(new Date(request.startDate))} - {formatDate(new Date(request.endDate))}
+                            {formatDate(safeDateToDate(request.startDate))} - {formatDate(safeDateToDate(request.endDate))}
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
@@ -2304,11 +2465,32 @@ export const Leave = () => {
                             )}
                             {activeTab === 'approved' && request.ticketRequired && can(PERMISSIONS.LEAVE_APPROVE) && (
                               <button
-                                onClick={() => handleOpenTicketForm(request)}
+                                onClick={() => {
+                                  console.log('Book Ticket clicked for request:', request.id, 'ticketRequired:', request.ticketRequired);
+                                  handleOpenTicketForm(request);
+                                }}
                                 className="text-blue-600 hover:text-blue-900"
                                 title="Book Ticket"
                               >
                                 <Calendar className="w-5 h-5" />
+                              </button>
+                            )}
+                            {activeTab === 'approved' && can(PERMISSIONS.LEAVE_APPROVE) && (
+                              <button
+                                onClick={() => handleMarkTicketBooked(request)}
+                                className="text-green-600 hover:text-green-900"
+                                title="Mark Ticket Booked"
+                              >
+                                <Plane className="w-5 h-5" />
+                              </button>
+                            )}
+                            {activeTab === 'approved' && can(PERMISSIONS.LEAVE_EDIT) && (
+                              <button
+                                onClick={() => handleOpenEditModal(request)}
+                                className="text-secondary-600 hover:text-secondary-900"
+                                title="Edit"
+                              >
+                                <Edit2 className="w-5 h-5" />
                               </button>
                             )}
                             {activeTab === 'approved' && can(PERMISSIONS.LEAVE_DELETE) && (

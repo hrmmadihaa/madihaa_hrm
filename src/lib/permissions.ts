@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   LEAVE_CANCEL_ANY: 'leave.cancel_any',
   LEAVE_APPROVE: 'leave.approve',
   LEAVE_REJECT: 'leave.reject',
+  LEAVE_EDIT: 'leave.edit',
   LEAVE_IMPORT: 'leave.import',
   LEAVE_DELETE: 'leave.delete',
   

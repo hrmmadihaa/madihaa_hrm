@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../contexts/AuthContext';
 import { getEmployees } from '../lib/employees';
 import { Button } from '../components/ui/Button';
-import { DollarSign, Plus, Search } from 'lucide-react';
+import { DollarSign, Plus, Search, Edit, Trash2 } from 'lucide-react';
 import { formatDate } from '../lib/dateUtils';
+import LeaveSalaryRelease from '../components/LeaveSalaryReleasingRequest';
 
 interface SalaryRecord {
   id: string;
@@ -41,6 +42,34 @@ interface SalaryIncrement {
   updatedAt?: Date;
 }
 
+interface LeaveSalaryRequest {
+  id: string;
+  requestNo: string;
+  requestType: 'upon_return' | 'leave_salary_advance';
+  employeeId: string;
+  employeeName: string;
+  staffId: string;
+  wpNo?: string;
+  occupation: string;
+  site: string;
+  startDate: string;
+  returnedDate: string;
+  noOfDays: string;
+  remarks: string;
+  preparedBy: string;
+  preparedByDesignation: string;
+  checkedBy: string;
+  checkedByDesignation: string;
+  approvedBy: string;
+  approvedByDesignation: string;
+  lastLeaveReturnDate?: string;
+  totalDaysCompleted?: string;
+  accumulatedDays?: string;
+  salaryMonths?: string;
+  status: 'applied' | 'submitted_for_approval' | 'approved' | 'handed_over_to_account' | 'paid' | 'rejected';
+  createdAt: Date;
+}
+
 export const Salary: React.FC = () => {
   const { isSuperAdmin, isHRManager } = usePermissions();
   const { user } = useAuth();
@@ -49,8 +78,11 @@ export const Salary: React.FC = () => {
   const [showAddSalaryForm, setShowAddSalaryForm] = useState(false);
   const [showIncrementLetter, setShowIncrementLetter] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showLeaveSalaryForm, setShowLeaveSalaryForm] = useState(false);
+  const [selectedLeaveSalaryRequest, setSelectedLeaveSalaryRequest] = useState<LeaveSalaryRequest | null>(null);
   const [salaryRecords, setSalaryRecords] = useState<SalaryRecord[]>([]);
   const [salaryIncrements, setSalaryIncrements] = useState<SalaryIncrement[]>([]);
+  const [leaveSalaryRequests, setLeaveSalaryRequests] = useState<LeaveSalaryRequest[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIncrement, setSelectedIncrement] = useState<SalaryIncrement | null>(null);
@@ -60,7 +92,7 @@ export const Salary: React.FC = () => {
   const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
   const [showSortOrderModal, setShowSortOrderModal] = useState(false);
   const [sortOrderSearchTerm, setSortOrderSearchTerm] = useState('');
-  const [activeTab, setActiveTab] = useState('salaries'); // 'salaries' or 'increments'
+  const [activeTab, setActiveTab] = useState('salaries'); // 'salaries', 'increments', or 'leave_salary'
 
   const [incrementForm, setIncrementForm] = useState({
     employeeId: '',
@@ -101,7 +133,7 @@ export const Salary: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      
+
       // Load employees
       const employeesData = await getEmployees();
       setEmployees(employeesData);
@@ -127,6 +159,18 @@ export const Salary: React.FC = () => {
         createdAt: doc.data().createdAt?.toDate() || new Date(),
       })) as SalaryIncrement[];
       setSalaryIncrements(incrementData);
+
+      // Load leave salary requests
+      const leaveSalaryQuery = query(collection(db, 'leave_salary_requests'), orderBy('createdAt', 'desc'));
+      const leaveSalarySnapshot = await getDocs(leaveSalaryQuery);
+      console.log('Leave salary snapshot size:', leaveSalarySnapshot.size);
+      const leaveSalaryData = leaveSalarySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+        createdAt: doc.data().createdAt?.toDate() || new Date(),
+      })) as LeaveSalaryRequest[];
+      console.log('Leave salary data loaded:', leaveSalaryData);
+      setLeaveSalaryRequests(leaveSalaryData);
     } catch (error) {
       console.error('Error loading salary data:', error);
     } finally {
@@ -314,6 +358,45 @@ export const Salary: React.FC = () => {
     return salaryIncrements.filter(i => i.employeeId === employeeId);
   };
 
+  const handleUpdateLeaveSalaryStatus = async (requestId: string, newStatus: string) => {
+    try {
+      await updateDoc(doc(db, 'leave_salary_requests', requestId), {
+        status: newStatus,
+        updatedAt: new Date(),
+      });
+      alert('Status updated successfully');
+      loadData();
+    } catch (error) {
+      console.error('Error updating status:', error);
+      alert('Failed to update status');
+    }
+  };
+
+  const handleDeleteLeaveSalaryRequest = async (requestId: string) => {
+    if (!confirm('Are you sure you want to delete this request?')) {
+      return;
+    }
+    
+    try {
+      await deleteDoc(doc(db, 'leave_salary_requests', requestId));
+      alert('Request deleted successfully');
+      loadData();
+    } catch (error) {
+      console.error('Error deleting request:', error);
+      alert('Failed to delete request');
+    }
+  };
+
+  const handleEditLeaveSalaryRequest = (request: LeaveSalaryRequest) => {
+    setSelectedLeaveSalaryRequest(request);
+    setShowLeaveSalaryForm(true);
+  };
+
+  const handlePrintLeaveSalaryRequest = (request: LeaveSalaryRequest) => {
+    setSelectedLeaveSalaryRequest(request);
+    setShowLeaveSalaryForm(true);
+  };
+
   // Filter employees based on search term and area
   const filteredEmployees = employees.filter(employee => {
     const matchesSearch = employee.fullName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -422,6 +505,12 @@ export const Salary: React.FC = () => {
                 New Salary Increment
               </Button>
             )}
+            {(isHRManager() || isSuperAdmin()) && (
+              <Button onClick={() => setShowLeaveSalaryForm(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Leave Salary Request
+              </Button>
+            )}
           </div>
           <div className="flex gap-3 w-full sm:w-auto">
             <select
@@ -481,6 +570,16 @@ export const Salary: React.FC = () => {
             }`}
           >
             Increment History
+          </button>
+          <button
+            onClick={() => setActiveTab('leave_salary')}
+            className={`px-4 py-2 font-medium border-b-2 transition-colors ${
+              activeTab === 'leave_salary'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Leave Salary Requests
           </button>
         </div>
       </div>
@@ -762,6 +861,117 @@ export const Salary: React.FC = () => {
         </div>
       )}
 
+      {/* Leave Salary Requests Table */}
+      {activeTab === 'leave_salary' && (
+        <div className="bg-white rounded-lg shadow overflow-hidden mb-6">
+          <div className="px-6 py-4 border-b border-gray-200">
+            <h3 className="text-lg font-semibold">Leave Salary Releasing Requests</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Request No</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Staff ID</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">WP No</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Leave Period</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Days</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {leaveSalaryRequests.map((request) => (
+                  <tr key={request.id}>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {request.requestNo}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {request.employeeName}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {request.staffId}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {request.wpNo || '-'}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {request.startDate} to {request.returnedDate}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {request.noOfDays}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                        request.status === 'approved' ? 'bg-green-100 text-green-800' :
+                        request.status === 'paid' ? 'bg-blue-100 text-blue-800' :
+                        request.status === 'handed_over_to_account' ? 'bg-purple-100 text-purple-800' :
+                        request.status === 'submitted_for_approval' ? 'bg-yellow-100 text-yellow-800' :
+                        request.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                        request.status === 'applied' ? 'bg-gray-100 text-gray-800' :
+                        'bg-gray-100 text-gray-800'
+                      }`}>
+                        {request.status.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex gap-2">
+                        <select
+                          value={request.status}
+                          onChange={(e) => handleUpdateLeaveSalaryStatus(request.id, e.target.value)}
+                          className="px-2 py-1 text-xs border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="applied">Applied</option>
+                          <option value="submitted_for_approval">Submitted for Approval</option>
+                          <option value="approved">Approved</option>
+                          <option value="handed_over_to_account">Handed Over to Account</option>
+                          <option value="paid">Paid</option>
+                          <option value="rejected">Rejected</option>
+                        </select>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleEditLeaveSalaryRequest(request)}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleDeleteLeaveSalaryRequest(request.id)}
+                          className="text-red-600 hover:text-red-700"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handlePrintLeaveSalaryRequest(request)}
+                        >
+                          Print
+                        </Button>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {formatDate(new Date(request.createdAt))}
+                    </td>
+                  </tr>
+                ))}
+                {leaveSalaryRequests.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-6 py-4 text-center text-sm text-gray-500">
+                      No leave salary requests found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Increment Form Modal */}
       {showIncrementForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -865,6 +1075,21 @@ export const Salary: React.FC = () => {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Leave Salary Releasing Request Modal */}
+      {showLeaveSalaryForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4 p-4 border-b no-print">
+              <h2 className="text-xl font-bold">
+                {selectedLeaveSalaryRequest ? 'View/Print Leave Salary Request' : 'Leave Salary Releasing Request'}
+              </h2>
+              <Button variant="ghost" onClick={() => { setShowLeaveSalaryForm(false); setSelectedLeaveSalaryRequest(null); }}>✕</Button>
+            </div>
+            <LeaveSalaryRelease prefillData={selectedLeaveSalaryRequest || undefined} />
           </div>
         </div>
       )}

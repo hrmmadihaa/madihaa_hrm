@@ -230,8 +230,9 @@ export const createLeaveRequest = async (leaveRequest: Partial<LeaveRequest>) =>
 
 export const updateLeaveRequest = async (id: string, data: Partial<LeaveRequest>) => {
   try {
+    console.log('updateLeaveRequest called with id:', id, 'data:', data);
     const updateData: any = { ...data };
-    
+
     if (updateData.startDate && updateData.startDate instanceof Date) {
       updateData.startDate = Timestamp.fromDate(updateData.startDate);
     }
@@ -241,21 +242,26 @@ export const updateLeaveRequest = async (id: string, data: Partial<LeaveRequest>
     if (updateData.amendedDate && updateData.amendedDate instanceof Date) {
       updateData.amendedDate = Timestamp.fromDate(updateData.amendedDate);
     }
-    
+
     // Handle approvals array - convert Date objects to Timestamps
     if (updateData.approvals && Array.isArray(updateData.approvals)) {
       updateData.approvals = updateData.approvals.map((approval: any) => ({
         ...approval,
-        actionDate: approval.actionDate instanceof Date 
-          ? Timestamp.fromDate(approval.actionDate) 
+        actionDate: approval.actionDate instanceof Date
+          ? Timestamp.fromDate(approval.actionDate)
           : approval.actionDate
       }));
     }
-    
+
+    console.log('updateData before cleaning:', updateData);
+
     // Recursively remove all undefined and null values
     const cleanedData = removeUndefined(updateData);
-    
+
+    console.log('cleanedData to save:', cleanedData);
+
     await updateDoc(doc(db, LEAVE_REQUESTS_COLLECTION, id), cleanedData);
+    console.log('Document updated successfully');
   } catch (error) {
     console.error('Error updating leave request:', error);
     throw error;

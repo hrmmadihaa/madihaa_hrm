@@ -71,6 +71,9 @@ export const Attendance = () => {
   const [loadingDailyReport, setLoadingDailyReport] = useState(false);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [editingCheckInTime, setEditingCheckInTime] = useState<string | null>(null);
+  const [editedCheckInTimeValue, setEditedCheckInTimeValue] = useState('');
+  const [savingCheckInTime, setSavingCheckInTime] = useState(false);
   const [staffComments, setStaffComments] = useState<{ [key: string]: string }>({});
   const [staffCommentText, setStaffCommentText] = useState('');
   const [savingStaffComment, setSavingStaffComment] = useState(false);
@@ -503,6 +506,81 @@ export const Attendance = () => {
 
   const handleCancelEditStatus = () => {
     setEditingStatus(null);
+  };
+
+  const handleEditCheckInTime = (employeeId: string, currentCheckInTime: string) => {
+    setEditingCheckInTime(employeeId);
+    setEditedCheckInTimeValue(currentCheckInTime || '');
+  };
+
+  const handleSaveCheckInTime = async (employeeId: string) => {
+    if (!dailyReportDate) return;
+    
+    setSavingCheckInTime(true);
+    try {
+      // Parse the time input (HH:MM format)
+      const [hours, minutes] = editedCheckInTimeValue.split(':').map(Number);
+      
+      // Create a timestamp for the check-in time on the report date
+      const reportDate = new Date(dailyReportDate);
+      reportDate.setHours(hours, minutes, 0, 0);
+      
+      // Find the attendance record for this employee on this date
+      const attendanceQuery = query(
+        collection(db, 'attendance'),
+        where('employeeId', '==', employeeId),
+        where('date', '==', dailyReportDate)
+      );
+      const attendanceSnapshot = await getDocs(attendanceQuery);
+      
+      if (attendanceSnapshot.empty) {
+        // Create a new attendance record
+        await addDoc(collection(db, 'attendance'), {
+          employeeId,
+          date: dailyReportDate,
+          checkInTime: Timestamp.fromDate(reportDate),
+          checkOutTime: null,
+          lateArrival: false,
+          createdAt: Timestamp.now(),
+        });
+      } else {
+        // Update existing record
+        const attendanceDoc = attendanceSnapshot.docs[0];
+        await updateDoc(doc(db, 'attendance', attendanceDoc.id), {
+          checkInTime: Timestamp.fromDate(reportDate),
+        });
+      }
+      
+      await logActivity(
+        'updated',
+        'attendance',
+        employeeId,
+        `Updated check-in time to ${editedCheckInTimeValue}`
+      );
+
+      // Update local data
+      setDailyReportData(prevData =>
+        prevData.map(locationGroup => ({
+          ...locationGroup,
+          employees: locationGroup.employees.map((emp: any) =>
+            emp.id === employeeId ? { ...emp, checkInTime: reportDate.toISOString(), noPunch: false } : emp
+          )
+        }))
+      );
+
+      setEditingCheckInTime(null);
+      setEditedCheckInTimeValue('');
+    } catch (error) {
+      console.error('Error updating check-in time:', error);
+      alert('Error updating check-in time');
+    } finally {
+      setSavingCheckInTime(false);
+    }
+  };
+
+  const handleCancelEditCheckInTime = () => {
+    setEditingCheckInTime(null);
+    setEditedCheckInTimeValue('');
   };
 
   const handleSaveStaffComment = async (attendanceId: string) => {
@@ -2189,7 +2267,43 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                               <td className="border border-secondary-300 px-4 py-2 text-sm">{employee.employeeName}</td>
                               <td className="border border-secondary-300 px-4 py-2 text-sm">{employee.position || 'N/A'}</td>
                               <td className="border border-secondary-300 px-4 py-2 text-sm">
-                                {employee.checkInTime ? new Date(employee.checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : employee.onLeave ? employee.leaveType : 'N/A'}
+                                {editingCheckInTime === employee.id ? (
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="time"
+                                      value={editedCheckInTimeValue}
+                                      onChange={(e) => setEditedCheckInTimeValue(e.target.value)}
+                                      className="px-2 py-1 border border-secondary-300 rounded text-sm"
+                                      disabled={savingCheckInTime}
+                                    />
+                                    <button
+                                      onClick={() => handleSaveCheckInTime(employee.id)}
+                                      className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700"
+                                      disabled={savingCheckInTime}
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      onClick={handleCancelEditCheckInTime}
+                                      className="text-xs text-secondary-600 hover:text-secondary-900"
+                                      disabled={savingCheckInTime}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-2">
+                                    {employee.checkInTime ? new Date(employee.checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : employee.onLeave ? employee.leaveType : 'N/A'}
+                                    {!employee.onLeave && !employee.onFridayOff && (
+                                      <button
+                                        onClick={() => handleEditCheckInTime(employee.id, employee.checkInTime ? new Date(employee.checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : '')}
+                                        className="text-xs text-blue-600 hover:text-blue-800 no-print"
+                                      >
+                                        Edit
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </td>
                               <td className="border border-secondary-300 px-4 py-2 text-sm">
                                 {employee.onLeave ? (
