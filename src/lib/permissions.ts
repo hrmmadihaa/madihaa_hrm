@@ -79,6 +79,11 @@ export const PERMISSIONS = {
   
   // Settings
   SETTINGS_MANAGE: 'settings.manage',
+  
+  // IT Portal
+  IT_PORTAL_VIEW: 'it_portal.view',
+  IT_PORTAL_CREATE: 'it_portal.create',
+  IT_PORTAL_MANAGE: 'it_portal.manage',
 } as const;
 
 // Role-based permissions configuration
@@ -258,14 +263,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   
   it_officer: [
-    // Employee Management - View
-    PERMISSIONS.EMPLOYEES_VIEW,
-    
-    // Attendance - View
-    PERMISSIONS.ATTENDANCE_VIEW,
-    
-    // Reports - View
-    PERMISSIONS.REPORTS_VIEW,
+    // IT Portal - Full access to IT portal only
+    PERMISSIONS.IT_PORTAL_VIEW,
+    PERMISSIONS.IT_PORTAL_CREATE,
+    PERMISSIONS.IT_PORTAL_MANAGE,
   ],
   
   supervisor: [

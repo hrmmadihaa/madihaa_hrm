@@ -58,5 +58,10 @@ export const usePermissions = () => {
     isSupervisorOrAbove: () => {
       return ['super_admin', 'hr_manager', 'department_manager', 'supervisor'].includes(userRole);
     },
+    
+    // Check if user is IT Officer
+    isITOfficer: () => {
+      return userRole === 'it_officer';
+    },
   };
 };
