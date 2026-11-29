@@ -3,7 +3,7 @@ import { Calendar, Clock, RefreshCw, Download, ArrowRight, ArrowLeft, Upload, Ma
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { ExportButton } from '../components/ExportButton';
-import { getAttendanceStats, getTodayAttendanceForEmployee, checkIn, checkOut, requestAttendanceAdjustment } from '../lib/attendance';
+import { getAttendanceStats, getTodayAttendanceForEmployee, checkIn, checkOut } from '../lib/attendance';
 import { useAuth } from '../contexts/AuthContext';
 import { getEmployees } from '../lib/employees';
 import { getAllWorkLocations } from '../lib/workLocation';
@@ -34,11 +34,6 @@ export const Attendance = () => {
   const [attendanceToday, setAttendanceToday] = useState<any | null>(null);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [adjustmentReason, setAdjustmentReason] = useState('');
-  const [adjustmentCheckIn, setAdjustmentCheckIn] = useState('');
-  const [adjustmentCheckOut, setAdjustmentCheckOut] = useState('');
-  const [adjustmentSubmitting, setAdjustmentSubmitting] = useState(false);
-  const [adjustmentSuccess, setAdjustmentSuccess] = useState('');
   const [attendanceData, setAttendanceData] = useState<any[]>([]);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -84,6 +79,11 @@ export const Attendance = () => {
   const [individualUploadAllDays, setIndividualUploadAllDays] = useState(true);
   const [individualAttendanceData, setIndividualAttendanceData] = useState<any[]>([]);
   const [loadingIndividualAttendance, setLoadingIndividualAttendance] = useState(false);
+  const [lateReportData, setLateReportData] = useState<any[]>([]);
+  const [loadingLateReport, setLoadingLateReport] = useState(false);
+  const [expandedEmployee, setExpandedEmployee] = useState<string | null>(null);
+  const [lateReportSearch, setLateReportSearch] = useState('');
+  const [lateReportMonth, setLateReportMonth] = useState('');
 
   const loadTodayStats = useCallback(async () => {
     try {
@@ -93,6 +93,101 @@ export const Attendance = () => {
       console.error('Error loading stats:', error);
     }
   }, []);
+
+  const loadLateReport = useCallback(async () => {
+    try {
+      setLoadingLateReport(true);
+      const attendanceQuery = query(collection(db, 'attendance'));
+      const attendanceSnapshot = await getDocs(attendanceQuery);
+      
+      console.log('Total attendance records:', attendanceSnapshot.size);
+      
+      const lateCountMap: { [key: string]: { name: string; staffId: string; lateCount: number; lateDetails: { date: string; checkInTime: string }[] } } = {};
+      
+      attendanceSnapshot.docs.forEach(doc => {
+        const data = doc.data();
+        
+        // Check for lateArrival field
+        const isLate = data.lateArrival === true;
+        
+        // Use employeeId if available, otherwise use employeeName as key
+        const key = data.employeeId || data.employeeName;
+        
+        if (isLate && data.employeeName && key) {
+          if (!lateCountMap[key]) {
+            lateCountMap[key] = {
+              name: data.employeeName,
+              staffId: data.staffId || data.employeeId || '',
+              lateCount: 0,
+              lateDetails: []
+            };
+          }
+          lateCountMap[key].lateCount += 1;
+          
+          // Add the date and check-in time of late arrival
+          if (data.date) {
+            const date = data.date.toDate ? data.date.toDate() : new Date(data.date);
+            const dateStr = date.toISOString().split('T')[0];
+            
+            let checkInTimeStr = '';
+            if (data.checkInTime) {
+              const checkInTime = data.checkInTime.toDate ? data.checkInTime.toDate() : new Date(data.checkInTime);
+              checkInTimeStr = checkInTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+            
+            lateCountMap[key].lateDetails.push({
+              date: dateStr,
+              checkInTime: checkInTimeStr
+            });
+          }
+        }
+      });
+      
+      console.log('Late count map:', lateCountMap);
+      
+      const lateReport = Object.values(lateCountMap).sort((a, b) => b.lateCount - a.lateCount);
+      console.log('Late report data:', lateReport);
+      setLateReportData(lateReport);
+    } catch (error) {
+      console.error('Error loading late report:', error);
+    } finally {
+      setLoadingLateReport(false);
+    }
+  }, []);
+
+  // Filter late report data based on search and month
+  const filteredLateReportData = lateReportData.map(staff => {
+    let filteredDetails = staff.lateDetails;
+    let filteredCount = staff.lateCount;
+    
+    // Filter by month
+    if (lateReportMonth) {
+      const selectedMonth = lateReportMonth; // format: YYYY-MM
+      filteredDetails = staff.lateDetails.filter((detail: { date: string }) => 
+        detail.date.startsWith(selectedMonth)
+      );
+      filteredCount = filteredDetails.length;
+    }
+    
+    return {
+      ...staff,
+      lateCount: filteredCount,
+      lateDetails: filteredDetails
+    };
+  }).filter(staff => {
+    // Filter by name search
+    const matchesSearch = !lateReportSearch || 
+      staff.name.toLowerCase().includes(lateReportSearch.toLowerCase()) ||
+      staff.staffId.toLowerCase().includes(lateReportSearch.toLowerCase());
+    
+    // Filter by month - only show if they have late records in the selected month
+    let matchesMonth = true;
+    if (lateReportMonth) {
+      matchesMonth = staff.lateCount > 0;
+    }
+    
+    return matchesSearch && matchesMonth;
+  }).sort((a, b) => b.lateCount - a.lateCount);
 
   const loadTodayAttendance = useCallback(async () => {
     if (!user?.employeeId) return;
@@ -109,9 +204,10 @@ export const Attendance = () => {
     loadTodayStats();
     loadTodayAttendance();
     loadEmployeesAndLocations();
+    loadLateReport();
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, [loadTodayStats, loadTodayAttendance]);
+  }, [loadTodayStats, loadTodayAttendance, loadLateReport]);
 
   const loadEmployeesAndLocations = async () => {
     try {
@@ -671,39 +767,6 @@ export const Attendance = () => {
       alert('Failed to check out');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const submitAdjustmentRequest = async () => {
-    if (!user?.employeeId) return;
-    if (!adjustmentReason) {
-      alert('Please provide a reason for the adjustment.');
-      return;
-    }
-
-    setAdjustmentSubmitting(true);
-    try {
-      const adjustment: any = {
-        employeeId: user.employeeId,
-        date: new Date(),
-        reason: adjustmentReason,
-      };
-      if (adjustmentCheckIn) {
-        adjustment.requestedCheckIn = new Date(`${new Date().toDateString()} ${adjustmentCheckIn}`);
-      }
-      if (adjustmentCheckOut) {
-        adjustment.requestedCheckOut = new Date(`${new Date().toDateString()} ${adjustmentCheckOut}`);
-      }
-      await requestAttendanceAdjustment(adjustment);
-      setAdjustmentSuccess('Attendance adjustment request submitted.');
-      setAdjustmentReason('');
-      setAdjustmentCheckIn('');
-      setAdjustmentCheckOut('');
-    } catch (error) {
-      console.error('Error submitting adjustment request:', error);
-      alert('Failed to submit adjustment request');
-    } finally {
-      setAdjustmentSubmitting(false);
     }
   };
 
@@ -2036,53 +2099,6 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
               </Card>
             </div>
           )}
-          {can(PERMISSIONS.ATTENDANCE_ADJUST) && (
-            <Card className="mt-4">
-              <CardHeader>
-                <h2 className="text-lg font-semibold text-secondary-900">Attendance Adjustment Request</h2>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-secondary-700 mb-1">Requested Check-in</label>
-                    <input
-                      type="time"
-                      value={adjustmentCheckIn}
-                      onChange={(e) => setAdjustmentCheckIn(e.target.value)}
-                      className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-secondary-700 mb-1">Requested Check-out</label>
-                    <input
-                      type="time"
-                      value={adjustmentCheckOut}
-                      onChange={(e) => setAdjustmentCheckOut(e.target.value)}
-                      className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-secondary-700 mb-1">Reason</label>
-                    <input
-                      type="text"
-                      value={adjustmentReason}
-                      onChange={(e) => setAdjustmentReason(e.target.value)}
-                      placeholder="Enter adjustment reason"
-                      className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    />
-                  </div>
-                </div>
-                {adjustmentSuccess && (
-                  <div className="mt-4 text-sm text-green-600">{adjustmentSuccess}</div>
-                )}
-                <div className="mt-4">
-                  <Button onClick={submitAdjustmentRequest} loading={adjustmentSubmitting} className="w-full sm:w-auto">
-                    Submit Attendance Adjustment
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
         </CardContent>
       </Card>
 
@@ -2154,6 +2170,109 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Late/Punctual Report */}
+      <Card className="mt-4">
+        <CardHeader>
+          <div className="flex justify-between items-center">
+            <h2 className="text-lg font-semibold text-secondary-900">Late/Punctual Report</h2>
+            <Button onClick={loadLateReport} loading={loadingLateReport} variant="secondary" size="sm">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
+          <div className="flex gap-4 mt-4">
+            <div className="flex-1">
+              <input
+                type="text"
+                placeholder="Search by name or staff ID..."
+                value={lateReportSearch}
+                onChange={(e) => setLateReportSearch(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+            <div>
+              <input
+                type="month"
+                value={lateReportMonth}
+                onChange={(e) => setLateReportMonth(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingLateReport ? (
+            <p className="text-sm text-secondary-600">Loading late report...</p>
+          ) : filteredLateReportData.length === 0 ? (
+            <p className="text-sm text-secondary-600">No late attendance records found.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Staff ID</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee Name</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Late Count</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {filteredLateReportData.map((staff, index) => (
+                    <>
+                      <tr 
+                        key={staff.staffId}
+                        onClick={() => setExpandedEmployee(expandedEmployee === staff.staffId ? null : staff.staffId)}
+                        className="cursor-pointer hover:bg-gray-50"
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
+                          #{index + 1}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {staff.staffId}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
+                          {staff.name}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                            staff.lateCount > 10 ? 'bg-red-100 text-red-800' :
+                            staff.lateCount > 5 ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-green-100 text-green-800'
+                          }`}>
+                            {staff.lateCount} times
+                          </span>
+                        </td>
+                      </tr>
+                      {expandedEmployee === staff.staffId && (
+                        <tr>
+                          <td colSpan={4} className="px-4 py-3 bg-gray-50">
+                            <div className="text-sm">
+                              <p className="font-medium text-gray-700 mb-2">Late Details:</p>
+                              <div className="space-y-2">
+                                {staff.lateDetails && staff.lateDetails.length > 0 ? (
+                                  staff.lateDetails.map((detail: { date: string; checkInTime: string }, idx: number) => (
+                                    <div key={idx} className="flex items-center gap-3 px-2 py-1 bg-white border border-gray-200 rounded">
+                                      <span className="text-xs text-gray-600">{detail.date}</span>
+                                      <span className="text-xs font-medium text-gray-800">{detail.checkInTime || 'N/A'}</span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-gray-500">No details recorded for selected period</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Recent Activity / Attendance Data */}
       <Card>

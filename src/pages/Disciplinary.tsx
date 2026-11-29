@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Plus, Printer, Edit, Trash2, AlertTriangle, User } from 'lucide-react';
+import { Search, Plus, Printer, Edit, Trash2, AlertTriangle, User, FileText, X } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card, CardContent } from '../components/ui/Card';
@@ -8,11 +8,17 @@ import { getEmployees } from '../lib/employees';
 import { getDisciplinaryActions, createDisciplinaryAction, updateDisciplinaryAction, deleteDisciplinaryAction } from '../lib/disciplinary';
 import { getAllWorkLocations } from '../lib/workLocation';
 import { printDisciplinaryReport } from '../lib/printDisciplinaryReport';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import type { DisciplinaryAction, DisciplinaryType, DisciplinarySeverity, DisciplinaryStatus, Employee } from '../types';
 import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
+import { useAuth } from '../contexts/AuthContext';
+import { hasPermission } from '../lib/permissions';
+import { PERMISSIONS } from '../lib/permissions';
 
 export const Disciplinary = () => {
+  const { user } = useAuth();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [disciplinaryActions, setDisciplinaryActions] = useState<DisciplinaryAction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +29,22 @@ export const Disciplinary = () => {
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('');
   const [hrStaff, setHrStaff] = useState<any[]>([]);
   const [headOfficeStaff, setHeadOfficeStaff] = useState<any[]>([]);
+  
+  // Punctuality Report state
+  const [showPunctualityReport, setShowPunctualityReport] = useState(false);
+  const [punctualityEmployee, setPunctualityEmployee] = useState<Employee | null>(null);
+  const [punctualityMonth, setPunctualityMonth] = useState('');
+  const [punctualityData, setPunctualityData] = useState<any>(null);
+  const [loadingPunctuality, setLoadingPunctuality] = useState(false);
+
+  // Check if user has permission to view disciplinary
+  if (!user || !hasPermission(user.role, PERMISSIONS.DISCIPLINARY_VIEW)) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-secondary-600">You don't have permission to access this page.</p>
+      </div>
+    );
+  }
 
   // Form state
   const [formData, setFormData] = useState({
@@ -204,6 +226,190 @@ export const Disciplinary = () => {
     }
   };
 
+  // Punctuality Report functions
+  const loadPunctualityData = async () => {
+    if (!punctualityEmployee || !punctualityMonth) {
+      alert('Please select an employee and month');
+      return;
+    }
+
+    try {
+      setLoadingPunctuality(true);
+      const attendanceQuery = query(
+        collection(db, 'attendance'),
+        where('employeeId', '==', punctualityEmployee.employeeId)
+      );
+      const attendanceSnapshot = await getDocs(attendanceQuery);
+      
+      const monthPrefix = punctualityMonth; // YYYY-MM
+      let lateCount = 0;
+      let presentCount = 0;
+      const lateDetails: { date: string; time: string }[] = [];
+      
+      attendanceSnapshot.docs.forEach(doc => {
+        const data = doc.data();
+        const date = data.date?.toDate ? data.date.toDate() : new Date(data.date);
+        const dateStr = date.toISOString().split('T')[0];
+        
+        if (dateStr.startsWith(monthPrefix)) {
+          if (data.lateArrival === true) {
+            lateCount++;
+            
+            let timeStr = '';
+            if (data.checkInTime) {
+              const checkInTime = data.checkInTime.toDate ? data.checkInTime.toDate() : new Date(data.checkInTime);
+              timeStr = checkInTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+            
+            lateDetails.push({
+              date: dateStr,
+              time: timeStr
+            });
+          }
+          if (data.status === 'present') {
+            presentCount++;
+          }
+        }
+      });
+
+      // Calculate working days in the month (excluding Fridays)
+      const [year, month] = monthPrefix.split('-').map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      let workingDays = 0;
+      
+      for (let day = 1; day <= daysInMonth; day++) {
+        const date = new Date(year, month - 1, day);
+        const dayOfWeek = date.getDay();
+        if (dayOfWeek !== 5) { // Exclude Friday (day 5)
+          workingDays++;
+        }
+      }
+
+      const latePercentage = workingDays > 0 ? ((lateCount / workingDays) * 100).toFixed(2) : '0';
+
+      setPunctualityData({
+        employeeName: punctualityEmployee.fullName,
+        staffId: punctualityEmployee.employeeId,
+        designation: punctualityEmployee.designation,
+        department: punctualityEmployee.workLocation || punctualityEmployee.workSite || punctualityEmployee.department,
+        month: monthPrefix,
+        lateCount,
+        presentCount,
+        workingDays,
+        latePercentage,
+        lateDetails
+      });
+    } catch (error) {
+      console.error('Error loading punctuality data:', error);
+      alert('Failed to load punctuality data');
+    } finally {
+      setLoadingPunctuality(false);
+    }
+  };
+
+  const generatePunctualityLetter = () => {
+    if (!punctualityData) return;
+
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const [year, month] = punctualityData.month.split('-').map(Number);
+    const monthName = monthNames[month - 1];
+
+    const letterContent = `
+      <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 40px; line-height: 1.6;">
+        <!-- Letter Header -->
+        <div style="text-align: center; margin-bottom: 30px;">
+          <img src="/Madihaa 2026 (1).png" alt="Company Logo" style="width: 100px; height: 100px; margin-bottom: 10px;" />
+          <h1 style="font-size: 18px; font-weight: bold; margin-bottom: 8px; color: #1a1a1a;">MADIHAA COMPANY (PTE) LTD</h1>
+          <p style="margin: 4px 0; font-size: 11px; color: #333;">M.Madihaa, Shaheed Ali Higun, Malé, Republic of Maldives</p>
+          <p style="margin: 4px 0; font-size: 10px; color: #333;">Tel: 3328827 | Fax: 3313936 | Email: madicom@dhivehinet.net.mv</p>
+          <p style="margin: 4px 0; font-size: 10px; color: #333;">Web: www.madihaaa.com</p>
+        </div>
+        
+        <div style="border-bottom: 1px solid #000; margin-bottom: 30px;"></div>
+        
+        <!-- Date and Recipient -->
+        <div style="margin-bottom: 40px;">
+          <p style="margin: 5px 0; font-size: 12px;"><strong>Date:</strong> ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
+          <p style="margin: 15px 0 5px 0; font-size: 12px;"><strong>To:</strong></p>
+          <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">${punctualityData.employeeName}</p>
+          <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">${punctualityData.designation}</p>
+          <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">${punctualityData.department}</p>
+          <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">Staff ID: ${punctualityData.staffId}</p>
+        </div>
+
+        <!-- Subject -->
+        <div style="margin-bottom: 30px;">
+          <p style="margin: 5px 0; font-size: 12px;"><strong>Subject:</strong> VERBAL WARNING - PUNCTUALITY ISSUE</p>
+        </div>
+
+        <!-- Salutation -->
+        <div style="margin-bottom: 20px;">
+          <p style="margin: 10px 0; font-size: 12px;">Dear ${punctualityData.employeeName},</p>
+        </div>
+
+        <!-- Body -->
+        <div style="margin-bottom: 30px; font-size: 12px;">
+          <p style="margin: 10px 0;">This is a verbal warning to remind you about your punctuality issues. Our records show that during the month of <strong>${monthName} ${year}</strong>, you were late on <strong>${punctualityData.lateCount} occasions</strong> out of <strong>${punctualityData.workingDays} working days</strong>, which represents a late percentage of <strong>${punctualityData.latePercentage}%</strong>.</p>
+          
+          <p style="margin: 10px 0;">The dates and times you were late are as follows:</p>
+          <table style="margin: 15px 0; margin-left: 30px; border-collapse: collapse; width: 60%;">
+            <thead>
+              <tr style="background-color: #f0f0f0;">
+                <th style="border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 11px;">Date</th>
+                <th style="border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 11px;">Check-in Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${punctualityData.lateDetails.map((detail: { date: string; time: string }) => `
+                <tr>
+                  <td style="border: 1px solid #ddd; padding: 8px; font-size: 11px;">${detail.date}</td>
+                  <td style="border: 1px solid #ddd; padding: 8px; font-size: 11px;">${detail.time || 'N/A'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          
+          <p style="margin: 20px 0;">This level of punctuality is not acceptable and is affecting the overall productivity of the team. We expect all employees to maintain proper attendance and punctuality standards as per company policy.</p>
+          
+          <p style="margin: 10px 0;">We request you to improve your punctuality immediately. Continued lateness may result in further disciplinary action, including written warnings and other consequences as per company policy.</p>
+          
+          <p style="margin: 10px 0;">Please ensure that you arrive on time going forward. If you have any legitimate reasons for your lateness, please discuss them with your supervisor or the HR department.</p>
+          
+          <p style="margin: 20px 0;">We hope to see improvement in your attendance record.</p>
+        </div>
+
+        <!-- Closing -->
+        <div style="margin-top: 40px;">
+          <p style="margin: 10px 0; font-size: 12px;">Sincerely,</p>
+          <p style="margin: 5px 0; font-size: 12px; font-weight: bold;">Human Resources Department</p>
+          <p style="margin: 5px 0; font-size: 12px;">Madihaa Company Pvt Ltd</p>
+        </div>
+      </div>
+    `;
+
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Punctuality Warning Letter</title>
+          <style>
+            @media print {
+              body { margin: 0; padding: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          ${letterContent}
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      printWindow.print();
+    }
+  };
+
   const resetForm = () => {
     setFormData({
       type: 'verbal_warning' as DisciplinaryType,
@@ -265,10 +471,18 @@ export const Disciplinary = () => {
           <h1 className="text-2xl sm:text-3xl font-bold text-secondary-900">Disciplinary Actions</h1>
           <p className="text-secondary-600 mt-1">Manage employee disciplinary records</p>
         </div>
-        <Button onClick={() => { setShowForm(true); resetForm(); setEditingAction(null); }} className="w-full sm:w-auto">
-          <Plus className="w-5 h-5 mr-2" />
-          New Action
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => setShowPunctualityReport(true)} variant="secondary" className="w-full sm:w-auto">
+            <FileText className="w-5 h-5 mr-2" />
+            Punctuality Report
+          </Button>
+          {hasPermission(user.role, PERMISSIONS.DISCIPLINARY_CREATE) && (
+            <Button onClick={() => { setShowForm(true); resetForm(); setEditingAction(null); }} className="w-full sm:w-auto">
+              <Plus className="w-5 h-5 mr-2" />
+              New Action
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Form Modal */}
@@ -604,6 +818,161 @@ export const Disciplinary = () => {
                 </Button>
               </div>
             </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Punctuality Report Modal */}
+      {showPunctualityReport && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8"
+          >
+            <div className="p-6 border-b border-gray-200 flex justify-between items-center">
+              <h2 className="text-xl font-bold text-gray-900">Punctuality Report</h2>
+              <button
+                onClick={() => setShowPunctualityReport(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Employee Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Employee *
+                </label>
+                <div className="space-y-2">
+                  <Input
+                    placeholder="Search employee by name or ID..."
+                    value={employeeSearchTerm}
+                    onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                    icon={<Search className="w-5 h-5 text-secondary-400" />}
+                  />
+                  <select
+                    required
+                    value={punctualityEmployee?.id || ''}
+                    onChange={(e) => {
+                      const emp = employees.find(emp => emp.id === e.target.value);
+                      setPunctualityEmployee(emp || null);
+                    }}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="">Choose an employee...</option>
+                    {employees
+                      .filter(emp =>
+                        emp.fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase()) ||
+                        emp.employeeId.toLowerCase().includes(employeeSearchTerm.toLowerCase())
+                      )
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName} - {emp.employeeId}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Month Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Month *
+                </label>
+                <input
+                  type="month"
+                  required
+                  value={punctualityMonth}
+                  onChange={(e) => setPunctualityMonth(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              {/* Punctuality Data Display */}
+              {punctualityData && (
+                <div className="bg-gray-50 rounded-lg p-4 space-y-3">
+                  <h3 className="font-semibold text-gray-900">Punctuality Summary</h3>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <span className="text-gray-600">Employee:</span>
+                      <span className="ml-2 font-medium">{punctualityData.employeeName}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Staff ID:</span>
+                      <span className="ml-2 font-medium">{punctualityData.staffId}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Designation:</span>
+                      <span className="ml-2 font-medium">{punctualityData.designation}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Department:</span>
+                      <span className="ml-2 font-medium">{punctualityData.department}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Month:</span>
+                      <span className="ml-2 font-medium">{punctualityData.month}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Working Days:</span>
+                      <span className="ml-2 font-medium">{punctualityData.workingDays}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Late Days:</span>
+                      <span className="ml-2 font-medium text-red-600">{punctualityData.lateCount}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Late Percentage:</span>
+                      <span className="ml-2 font-medium text-red-600">{punctualityData.latePercentage}%</span>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600 text-sm">Late Dates:</span>
+                    <div className="mt-2 space-y-2">
+                      {punctualityData.lateDetails.map((detail: { date: string; time: string }, idx: number) => (
+                        <div key={idx} className="flex items-center gap-3 px-2 py-1 bg-white border border-gray-200 rounded">
+                          <span className="text-xs text-gray-600">{detail.date}</span>
+                          <span className="text-xs font-medium text-gray-800">{detail.time || 'N/A'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Form Actions */}
+            <div className="flex justify-end space-x-4 p-6 border-t border-gray-200">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setShowPunctualityReport(false);
+                  setPunctualityData(null);
+                  setPunctualityEmployee(null);
+                  setPunctualityMonth('');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={loadPunctualityData}
+                disabled={loadingPunctuality}
+              >
+                {loadingPunctuality ? 'Loading...' : 'Generate Report'}
+              </Button>
+              {punctualityData && (
+                <Button
+                  onClick={generatePunctualityLetter}
+                  variant="primary"
+                >
+                  <Printer className="w-4 h-4 mr-2" />
+                  Print Letter
+                </Button>
+              )}
+            </div>
           </motion.div>
         </div>
       )}

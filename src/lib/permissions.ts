@@ -84,6 +84,12 @@ export const PERMISSIONS = {
   IT_PORTAL_VIEW: 'it_portal.view',
   IT_PORTAL_CREATE: 'it_portal.create',
   IT_PORTAL_MANAGE: 'it_portal.manage',
+  
+  // Disciplinary
+  DISCIPLINARY_VIEW: 'disciplinary.view',
+  DISCIPLINARY_CREATE: 'disciplinary.create',
+  DISCIPLINARY_EDIT: 'disciplinary.edit',
+  DISCIPLINARY_DELETE: 'disciplinary.delete',
 } as const;
 
 // Role-based permissions configuration
@@ -156,6 +162,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     // Reports - View and export
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_EXPORT,
+    
+    // Disciplinary - Full management
+    PERMISSIONS.DISCIPLINARY_VIEW,
+    PERMISSIONS.DISCIPLINARY_CREATE,
+    PERMISSIONS.DISCIPLINARY_EDIT,
+    PERMISSIONS.DISCIPLINARY_DELETE,
   ],
   
   department_manager: [
