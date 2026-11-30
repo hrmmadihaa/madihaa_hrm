@@ -5,7 +5,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../contexts/AuthContext';
 import { getEmployees } from '../lib/employees';
 import { Button } from '../components/ui/Button';
-import { DollarSign, Plus, Search, Edit, Trash2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2 } from 'lucide-react';
 import { formatDate } from '../lib/dateUtils';
 import LeaveSalaryRelease from '../components/LeaveSalaryReleasingRequest';
 
@@ -66,6 +66,7 @@ interface LeaveSalaryRequest {
   totalDaysCompleted?: string;
   accumulatedDays?: string;
   salaryMonths?: string;
+  selectedMonths?: string[];
   status: 'applied' | 'submitted_for_approval' | 'approved' | 'handed_over_to_account' | 'paid' | 'rejected';
   createdAt: Date;
 }
@@ -97,8 +98,13 @@ export const Salary: React.FC = () => {
   const [incrementForm, setIncrementForm] = useState({
     employeeId: '',
     employeeName: '',
-    currentSalary: 0,
-    newSalary: '',
+    basicSalary: 0,
+    otAllowances: 0,
+    otherAllowances: 0,
+    attendanceAllowance: 0,
+    livingAllowance: 0,
+    foodAllowance: 0,
+    pension: 0,
     reason: '',
     effectiveDate: new Date().toISOString().split('T')[0],
   });
@@ -284,25 +290,20 @@ export const Salary: React.FC = () => {
   const handleSubmitIncrement = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const currentSalary = incrementForm.currentSalary;
-    const newSalary = parseFloat(incrementForm.newSalary);
-    const incrementAmount = newSalary - currentSalary;
-    const incrementPercentage = currentSalary > 0 ? (incrementAmount / currentSalary) * 100 : 0;
-
-    if (newSalary <= currentSalary) {
-      alert('New salary must be greater than current salary');
-      return;
-    }
+    const oldTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
+                    incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
+    const newTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
+                    incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
 
     try {
       // Create salary increment record
       const newIncrement: Omit<SalaryIncrement, 'id'> = {
         employeeId: incrementForm.employeeId,
         employeeName: incrementForm.employeeName,
-        previousSalary: currentSalary,
-        newSalary: newSalary,
-        incrementAmount,
-        incrementPercentage,
+        previousSalary: oldTotal,
+        newSalary: newTotal,
+        incrementAmount: newTotal - oldTotal,
+        incrementPercentage: oldTotal > 0 ? ((newTotal - oldTotal) / oldTotal) * 100 : 0,
         reason: incrementForm.reason,
         effectiveDate: new Date(incrementForm.effectiveDate),
         status: isSuperAdmin() ? 'Approved' : 'Pending',
@@ -317,7 +318,13 @@ export const Salary: React.FC = () => {
         const existingRecord = salaryRecords.find(r => r.employeeId === incrementForm.employeeId);
         if (existingRecord) {
           await updateDoc(doc(db, 'salary_records', existingRecord.id), {
-            currentSalary: newSalary,
+            basicSalary: incrementForm.basicSalary,
+            otAllowances: incrementForm.otAllowances,
+            otherAllowances: incrementForm.otherAllowances,
+            attendanceAllowance: incrementForm.attendanceAllowance,
+            livingAllowance: incrementForm.livingAllowance,
+            foodAllowance: incrementForm.foodAllowance,
+            pension: incrementForm.pension,
             effectiveDate: new Date(incrementForm.effectiveDate),
             updatedAt: new Date(),
           });
@@ -325,7 +332,13 @@ export const Salary: React.FC = () => {
           await addDoc(collection(db, 'salary_records'), {
             employeeId: incrementForm.employeeId,
             employeeName: incrementForm.employeeName,
-            currentSalary: newSalary,
+            basicSalary: incrementForm.basicSalary,
+            otAllowances: incrementForm.otAllowances,
+            otherAllowances: incrementForm.otherAllowances,
+            attendanceAllowance: incrementForm.attendanceAllowance,
+            livingAllowance: incrementForm.livingAllowance,
+            foodAllowance: incrementForm.foodAllowance,
+            pension: incrementForm.pension,
             currency: 'MVR',
             effectiveDate: new Date(incrementForm.effectiveDate),
             createdAt: new Date(),
@@ -338,8 +351,13 @@ export const Salary: React.FC = () => {
       setIncrementForm({
         employeeId: '',
         employeeName: '',
-        currentSalary: 0,
-        newSalary: '',
+        basicSalary: 0,
+        otAllowances: 0,
+        otherAllowances: 0,
+        attendanceAllowance: 0,
+        livingAllowance: 0,
+        foodAllowance: 0,
+        pension: 0,
         reason: '',
         effectiveDate: new Date().toISOString().split('T')[0],
       });
@@ -992,15 +1010,17 @@ export const Salary: React.FC = () => {
                       const employee = employees.find(emp => emp.id === e.target.value);
                       if (employee) {
                         const salaryRecord = salaryRecords.find(r => r.employeeId === employee.id);
-                        const totalSalary = salaryRecord ?
-                          salaryRecord.basicSalary + salaryRecord.otAllowances + salaryRecord.otherAllowances +
-                          salaryRecord.attendanceAllowance + salaryRecord.livingAllowance +
-                          salaryRecord.foodAllowance : 0;
                         setIncrementForm({
                           ...incrementForm,
                           employeeId: employee.id,
                           employeeName: employee.fullName,
-                          currentSalary: totalSalary,
+                          basicSalary: salaryRecord?.basicSalary || 0,
+                          otAllowances: salaryRecord?.otAllowances || 0,
+                          otherAllowances: salaryRecord?.otherAllowances || 0,
+                          attendanceAllowance: salaryRecord?.attendanceAllowance || 0,
+                          livingAllowance: salaryRecord?.livingAllowance || 0,
+                          foodAllowance: salaryRecord?.foodAllowance || 0,
+                          pension: salaryRecord?.pension || 0,
                         });
                       }
                     }}
@@ -1015,30 +1035,80 @@ export const Salary: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Current Salary</label>
-                  <div className="flex items-center">
-                    <DollarSign className="w-5 h-5 text-gray-400 mr-2" />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Basic Salary</label>
                     <input
-                      type="text"
-                      value={`MVR ${incrementForm.currentSalary.toLocaleString()}`}
-                      disabled
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg bg-gray-50"
+                      type="number"
+                      required
+                      value={incrementForm.basicSalary}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, basicSalary: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">OT Allowances</label>
+                    <input
+                      type="number"
+                      value={incrementForm.otAllowances}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, otAllowances: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Other Allowances</label>
+                    <input
+                      type="number"
+                      value={incrementForm.otherAllowances}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, otherAllowances: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Attendance Allowance</label>
+                    <input
+                      type="number"
+                      value={incrementForm.attendanceAllowance}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, attendanceAllowance: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Living Allowance</label>
+                    <input
+                      type="number"
+                      value={incrementForm.livingAllowance}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, livingAllowance: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Food Allowance</label>
+                    <input
+                      type="number"
+                      value={incrementForm.foodAllowance}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, foodAllowance: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Pension</label>
+                    <input
+                      type="number"
+                      value={incrementForm.pension}
+                      onChange={(e) => setIncrementForm({ ...incrementForm, pension: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">New Salary</label>
-                  <div className="flex items-center">
-                    <DollarSign className="w-5 h-5 text-gray-400 mr-2" />
-                    <input
-                      type="number"
-                      required
-                      value={incrementForm.newSalary}
-                      onChange={(e) => setIncrementForm({ ...incrementForm, newSalary: e.target.value })}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
+                <div className="bg-gray-50 p-4 rounded-lg">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium text-gray-700">Total Gross Salary:</span>
+                    <span className="text-lg font-bold text-gray-900">
+                      MVR {(incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
+                        incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance).toLocaleString()}
+                    </span>
                   </div>
                 </div>
 

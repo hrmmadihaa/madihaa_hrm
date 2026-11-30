@@ -1,13 +1,29 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Plus, Printer, Edit, Trash2, AlertTriangle, User, FileText, X } from 'lucide-react';
+import { Search, Plus, Printer, Edit, Trash2, AlertTriangle, User, FileText, X, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Card, CardContent } from '../components/ui/Card';
+import { Card, CardContent, CardHeader } from '../components/ui/Card';
 import { getEmployees } from '../lib/employees';
 import { getDisciplinaryActions, createDisciplinaryAction, updateDisciplinaryAction, deleteDisciplinaryAction } from '../lib/disciplinary';
 import { getAllWorkLocations } from '../lib/workLocation';
 import { printDisciplinaryReport } from '../lib/printDisciplinaryReport';
+import { printPositionChangeLetter } from '../lib/printPositionChangeLetter';
+import { printPromotionLetter } from '../lib/printPromotionLetter';
+import { 
+  createPositionChangeLetter, 
+  getPositionChangeLetters, 
+  updatePositionChangeLetter, 
+  deletePositionChangeLetter,
+  type PositionChangeLetter 
+} from '../lib/positionChangeLetters';
+import { 
+  createPromotionLetter, 
+  getPromotionLetters, 
+  updatePromotionLetter, 
+  deletePromotionLetter,
+  type PromotionLetter 
+} from '../lib/promotionLetters';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { DisciplinaryAction, DisciplinaryType, DisciplinarySeverity, DisciplinaryStatus, Employee } from '../types';
@@ -36,6 +52,45 @@ export const Disciplinary = () => {
   const [punctualityMonth, setPunctualityMonth] = useState('');
   const [punctualityData, setPunctualityData] = useState<any>(null);
   const [loadingPunctuality, setLoadingPunctuality] = useState(false);
+
+  // Position Change Letter state
+  const [showPositionChangeForm, setShowPositionChangeForm] = useState(false);
+  const [positionChangeData, setPositionChangeData] = useState({
+    employeeId: '',
+    employeeName: '',
+    oldPosition: '',
+    newPosition: '',
+    effectiveDate: new Date().toISOString().split('T')[0],
+    reason: '',
+    preparedBy: '',
+    preparedByPosition: '',
+    approvedBy: '',
+    approvedByPosition: '',
+  });
+  const [positionChangeLetters, setPositionChangeLetters] = useState<PositionChangeLetter[]>([]);
+  const [editingPositionChangeLetter, setEditingPositionChangeLetter] = useState<PositionChangeLetter | null>(null);
+  const [loadingPositionChangeLetters, setLoadingPositionChangeLetters] = useState(false);
+
+  // Promotion Letter state
+  const [showPromotionForm, setShowPromotionForm] = useState(false);
+  const [promotionData, setPromotionData] = useState({
+    employeeId: '',
+    employeeName: '',
+    currentPosition: '',
+    newPosition: '',
+    effectiveDate: new Date().toISOString().split('T')[0],
+    reason: '',
+    hasSalaryChange: false,
+    currentSalary: '',
+    newSalary: '',
+    preparedBy: '',
+    preparedByPosition: '',
+    approvedBy: '',
+    approvedByPosition: '',
+  });
+  const [promotionLetters, setPromotionLetters] = useState<PromotionLetter[]>([]);
+  const [editingPromotionLetter, setEditingPromotionLetter] = useState<PromotionLetter | null>(null);
+  const [loadingPromotionLetters, setLoadingPromotionLetters] = useState(false);
 
   // Check if user has permission to view disciplinary
   if (!user || !hasPermission(user.role, PERMISSIONS.DISCIPLINARY_VIEW)) {
@@ -66,6 +121,8 @@ export const Disciplinary = () => {
 
   useEffect(() => {
     loadData();
+    loadPositionChangeLetters();
+    loadPromotionLetters();
   }, []);
 
   const loadData = async () => {
@@ -120,6 +177,30 @@ export const Disciplinary = () => {
       console.error('Error loading data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadPositionChangeLetters = async () => {
+    try {
+      setLoadingPositionChangeLetters(true);
+      const letters = await getPositionChangeLetters();
+      setPositionChangeLetters(letters);
+    } catch (error) {
+      console.error('Error loading position change letters:', error);
+    } finally {
+      setLoadingPositionChangeLetters(false);
+    }
+  };
+
+  const loadPromotionLetters = async () => {
+    try {
+      setLoadingPromotionLetters(true);
+      const letters = await getPromotionLetters();
+      setPromotionLetters(letters);
+    } catch (error) {
+      console.error('Error loading promotion letters:', error);
+    } finally {
+      setLoadingPromotionLetters(false);
     }
   };
 
@@ -475,6 +556,14 @@ export const Disciplinary = () => {
           <Button onClick={() => setShowPunctualityReport(true)} variant="secondary" className="w-full sm:w-auto">
             <FileText className="w-5 h-5 mr-2" />
             Punctuality Report
+          </Button>
+          <Button onClick={() => setShowPositionChangeForm(true)} variant="secondary" className="w-full sm:w-auto">
+            <FileText className="w-5 h-5 mr-2" />
+            Position Change Letter
+          </Button>
+          <Button onClick={() => setShowPromotionForm(true)} variant="secondary" className="w-full sm:w-auto">
+            <FileText className="w-5 h-5 mr-2" />
+            Promotion Letter
           </Button>
           {hasPermission(user.role, PERMISSIONS.DISCIPLINARY_CREATE) && (
             <Button onClick={() => { setShowForm(true); resetForm(); setEditingAction(null); }} className="w-full sm:w-auto">
@@ -976,6 +1065,804 @@ export const Disciplinary = () => {
           </motion.div>
         </div>
       )}
+
+      {/* Position Change Letter Modal */}
+      {showPositionChangeForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8"
+          >
+            <div className="p-6 border-b border-gray-200 flex justify-between items-center">
+              <h2 className="text-xl font-bold text-gray-900">
+                {editingPositionChangeLetter ? 'Edit Position Change Letter' : 'Position Change Letter'}
+              </h2>
+              <button
+                onClick={() => {
+                  setShowPositionChangeForm(false);
+                  setEditingPositionChangeLetter(null);
+                  setPositionChangeData({
+                    employeeId: '',
+                    employeeName: '',
+                    oldPosition: '',
+                    newPosition: '',
+                    effectiveDate: new Date().toISOString().split('T')[0],
+                    reason: '',
+                    preparedBy: '',
+                    preparedByPosition: '',
+                    approvedBy: '',
+                    approvedByPosition: '',
+                  });
+                }}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Employee Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Employee *
+                </label>
+                <div className="space-y-2">
+                  <Input
+                    placeholder="Search employee by name or ID..."
+                    value={employeeSearchTerm}
+                    onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                    icon={<Search className="w-5 h-5 text-secondary-400" />}
+                  />
+                  <select
+                    required
+                    value={positionChangeData.employeeId}
+                    onChange={(e) => {
+                      const emp = employees.find(emp => emp.id === e.target.value);
+                      if (emp) {
+                        setPositionChangeData(prev => ({
+                          ...prev,
+                          employeeId: emp.employeeId,
+                          employeeName: emp.fullName,
+                          oldPosition: emp.designation || '',
+                        }));
+                      }
+                    }}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="">Choose an employee...</option>
+                    {employees
+                      .filter(emp =>
+                        emp.fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase()) ||
+                        emp.employeeId.toLowerCase().includes(employeeSearchTerm.toLowerCase())
+                      )
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName} - {emp.employeeId} - {emp.designation}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Old Position */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Current Position *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={positionChangeData.oldPosition}
+                  onChange={(e) => setPositionChangeData(prev => ({ ...prev, oldPosition: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g., HR Executive"
+                />
+              </div>
+
+              {/* New Position */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  New Position *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={positionChangeData.newPosition}
+                  onChange={(e) => setPositionChangeData(prev => ({ ...prev, newPosition: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g., HR Assistant"
+                />
+              </div>
+
+              {/* Effective Date */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Effective Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={positionChangeData.effectiveDate}
+                  onChange={(e) => setPositionChangeData(prev => ({ ...prev, effectiveDate: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for Change *
+                </label>
+                <textarea
+                  required
+                  value={positionChangeData.reason}
+                  onChange={(e) => setPositionChangeData(prev => ({ ...prev, reason: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  rows={4}
+                  placeholder="Explain the reason for the position change..."
+                />
+              </div>
+
+              {/* Prepared By */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Prepared By *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={positionChangeData.preparedBy}
+                    onChange={(e) => setPositionChangeData(prev => ({ ...prev, preparedBy: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Prepared By Position *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={positionChangeData.preparedByPosition}
+                    onChange={(e) => setPositionChangeData(prev => ({ ...prev, preparedByPosition: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="e.g., HR Manager"
+                  />
+                </div>
+              </div>
+
+              {/* Approved By */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Approved By *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={positionChangeData.approvedBy}
+                    onChange={(e) => setPositionChangeData(prev => ({ ...prev, approvedBy: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Approved By Position *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={positionChangeData.approvedByPosition}
+                    onChange={(e) => setPositionChangeData(prev => ({ ...prev, approvedByPosition: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="e.g., General Manager"
+                  />
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-4 border-t border-gray-200">
+                <Button
+                  onClick={async () => {
+                    if (editingPositionChangeLetter) {
+                      await updatePositionChangeLetter(editingPositionChangeLetter.id!, positionChangeData);
+                      await logActivity(
+                        'updated',
+                        'position_change_letter',
+                        positionChangeData.employeeId,
+                        `Updated position change letter for ${positionChangeData.employeeName}`
+                      );
+                    } else {
+                      await createPositionChangeLetter(positionChangeData);
+                      await logActivity(
+                        'created',
+                        'position_change_letter',
+                        positionChangeData.employeeId,
+                        `Position change letter for ${positionChangeData.employeeName}`
+                      );
+                    }
+                    await loadPositionChangeLetters();
+                    setShowPositionChangeForm(false);
+                    setEditingPositionChangeLetter(null);
+                    setPositionChangeData({
+                      employeeId: '',
+                      employeeName: '',
+                      oldPosition: '',
+                      newPosition: '',
+                      effectiveDate: new Date().toISOString().split('T')[0],
+                      reason: '',
+                      preparedBy: '',
+                      preparedByPosition: '',
+                      approvedBy: '',
+                      approvedByPosition: '',
+                    });
+                  }}
+                  className="flex-1"
+                >
+                  <Printer className="w-4 h-4 mr-2" />
+                  {editingPositionChangeLetter ? 'Update Letter' : 'Save Letter'}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setShowPositionChangeForm(false);
+                    setEditingPositionChangeLetter(null);
+                    setPositionChangeData({
+                      employeeId: '',
+                      employeeName: '',
+                      oldPosition: '',
+                      newPosition: '',
+                      effectiveDate: new Date().toISOString().split('T')[0],
+                      reason: '',
+                      preparedBy: '',
+                      preparedByPosition: '',
+                      approvedBy: '',
+                      approvedByPosition: '',
+                    });
+                  }}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Position Change Letters List */}
+      <Card className="mt-6">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-secondary-900">Position Change Letters</h2>
+            <Button onClick={loadPositionChangeLetters} variant="secondary" size="sm">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingPositionChangeLetters ? (
+            <p className="text-sm text-secondary-600">Loading...</p>
+          ) : positionChangeLetters.length === 0 ? (
+            <p className="text-sm text-secondary-600">No position change letters found.</p>
+          ) : (
+            <div className="space-y-3">
+              {positionChangeLetters.map((letter) => (
+                <div key={letter.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <h3 className="font-semibold text-gray-900">{letter.employeeName}</h3>
+                        <span className="text-sm text-gray-500">({letter.employeeId})</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <span className="text-gray-600">From:</span>
+                          <span className="ml-2 font-medium">{letter.oldPosition}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">To:</span>
+                          <span className="ml-2 font-medium text-primary-600">{letter.newPosition}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Effective:</span>
+                          <span className="ml-2">{formatDate(new Date(letter.effectiveDate))}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Created:</span>
+                          <span className="ml-2">{letter.createdAt ? formatDate(new Date(letter.createdAt.seconds * 1000)) : 'N/A'}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => printPositionChangeLetter({ ...letter, currentDate: new Date().toISOString() })}
+                        variant="secondary"
+                        size="sm"
+                      >
+                        <Printer className="w-4 h-4 mr-2" />
+                        Print
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setEditingPositionChangeLetter(letter);
+                          // Find the employee to get the correct staff ID
+                          const emp = employees.find(e => e.fullName === letter.employeeName);
+                          setPositionChangeData({
+                            ...letter,
+                            employeeId: emp ? emp.employeeId : letter.employeeId,
+                          });
+                          setShowPositionChangeForm(true);
+                        }}
+                        variant="secondary"
+                        size="sm"
+                      >
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit
+                      </Button>
+                      <Button
+                        onClick={async () => {
+                          if (confirm('Are you sure you want to delete this letter?')) {
+                            await deletePositionChangeLetter(letter.id!);
+                            await logActivity(
+                              'deleted',
+                              'position_change_letter',
+                              letter.employeeId,
+                              `Deleted position change letter for ${letter.employeeName}`
+                            );
+                            await loadPositionChangeLetters();
+                          }
+                        }}
+                        variant="secondary"
+                        size="sm"
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Promotion Letter Modal */}
+      {showPromotionForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8"
+          >
+            <div className="p-6 border-b border-gray-200 flex justify-between items-center">
+              <h2 className="text-xl font-bold text-gray-900">
+                {editingPromotionLetter ? 'Edit Promotion Letter' : 'Promotion Letter'}
+              </h2>
+              <button
+                onClick={() => {
+                  setShowPromotionForm(false);
+                  setEditingPromotionLetter(null);
+                  setPromotionData({
+                    employeeId: '',
+                    employeeName: '',
+                    currentPosition: '',
+                    newPosition: '',
+                    effectiveDate: new Date().toISOString().split('T')[0],
+                    reason: '',
+                    hasSalaryChange: false,
+                    currentSalary: '',
+                    newSalary: '',
+                    preparedBy: '',
+                    preparedByPosition: '',
+                    approvedBy: '',
+                    approvedByPosition: '',
+                  });
+                }}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Employee Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Employee *
+                </label>
+                <div className="space-y-2">
+                  <Input
+                    placeholder="Search employee by name or ID..."
+                    value={employeeSearchTerm}
+                    onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                    icon={<Search className="w-5 h-5 text-secondary-400" />}
+                  />
+                  <select
+                    required
+                    value={promotionData.employeeId}
+                    onChange={(e) => {
+                      const emp = employees.find(emp => emp.id === e.target.value);
+                      if (emp) {
+                        setPromotionData(prev => ({
+                          ...prev,
+                          employeeId: emp.employeeId,
+                          employeeName: emp.fullName,
+                          currentPosition: emp.designation || '',
+                        }));
+                      }
+                    }}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="">Choose an employee...</option>
+                    {employees
+                      .filter(emp =>
+                        emp.fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase()) ||
+                        emp.employeeId.toLowerCase().includes(employeeSearchTerm.toLowerCase())
+                      )
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName} - {emp.employeeId} - {emp.designation}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Current Position */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Current Position *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={promotionData.currentPosition}
+                  onChange={(e) => setPromotionData(prev => ({ ...prev, currentPosition: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g., HR Executive"
+                />
+              </div>
+
+              {/* New Position */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  New Position *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={promotionData.newPosition}
+                  onChange={(e) => setPromotionData(prev => ({ ...prev, newPosition: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g., HR Manager"
+                />
+              </div>
+
+              {/* Effective Date */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Effective Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={promotionData.effectiveDate}
+                  onChange={(e) => setPromotionData(prev => ({ ...prev, effectiveDate: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for Promotion *
+                </label>
+                <textarea
+                  required
+                  value={promotionData.reason}
+                  onChange={(e) => setPromotionData(prev => ({ ...prev, reason: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  rows={4}
+                  placeholder="Explain the reason for the promotion..."
+                />
+              </div>
+
+              {/* Salary Change Toggle */}
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="hasSalaryChange"
+                  checked={promotionData.hasSalaryChange}
+                  onChange={(e) => setPromotionData(prev => ({ ...prev, hasSalaryChange: e.target.checked }))}
+                  className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                />
+                <label htmlFor="hasSalaryChange" className="text-sm font-medium text-gray-700">
+                  Include Salary Change
+                </label>
+              </div>
+
+              {/* Salary Fields */}
+              {promotionData.hasSalaryChange && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Current Salary & Other Allowance *
+                    </label>
+                    <input
+                      type="text"
+                      required={promotionData.hasSalaryChange}
+                      value={promotionData.currentSalary}
+                      onChange={(e) => setPromotionData(prev => ({ ...prev, currentSalary: e.target.value }))}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="e.g., MVR 15,000"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      New Salary & Other Allowance *
+                    </label>
+                    <input
+                      type="text"
+                      required={promotionData.hasSalaryChange}
+                      value={promotionData.newSalary}
+                      onChange={(e) => setPromotionData(prev => ({ ...prev, newSalary: e.target.value }))}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="e.g., MVR 18,000"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Prepared By */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Prepared By *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promotionData.preparedBy}
+                    onChange={(e) => setPromotionData(prev => ({ ...prev, preparedBy: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Prepared By Position *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promotionData.preparedByPosition}
+                    onChange={(e) => setPromotionData(prev => ({ ...prev, preparedByPosition: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="e.g., HR Manager"
+                  />
+                </div>
+              </div>
+
+              {/* Approved By */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Approved By *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promotionData.approvedBy}
+                    onChange={(e) => setPromotionData(prev => ({ ...prev, approvedBy: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Approved By Position *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promotionData.approvedByPosition}
+                    onChange={(e) => setPromotionData(prev => ({ ...prev, approvedByPosition: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="e.g., General Manager"
+                  />
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-4 border-t border-gray-200">
+                <Button
+                  onClick={async () => {
+                    if (editingPromotionLetter) {
+                      await updatePromotionLetter(editingPromotionLetter.id!, promotionData);
+                      await logActivity(
+                        'updated',
+                        'promotion_letter',
+                        promotionData.employeeId,
+                        `Updated promotion letter for ${promotionData.employeeName}`
+                      );
+                    } else {
+                      await createPromotionLetter(promotionData);
+                      await logActivity(
+                        'created',
+                        'promotion_letter',
+                        promotionData.employeeId,
+                        `Promotion letter for ${promotionData.employeeName}`
+                      );
+                    }
+                    await loadPromotionLetters();
+                    setShowPromotionForm(false);
+                    setEditingPromotionLetter(null);
+                    setPromotionData({
+                      employeeId: '',
+                      employeeName: '',
+                      currentPosition: '',
+                      newPosition: '',
+                      effectiveDate: new Date().toISOString().split('T')[0],
+                      reason: '',
+                      hasSalaryChange: false,
+                      currentSalary: '',
+                      newSalary: '',
+                      preparedBy: '',
+                      preparedByPosition: '',
+                      approvedBy: '',
+                      approvedByPosition: '',
+                    });
+                  }}
+                  className="flex-1"
+                >
+                  <Printer className="w-4 h-4 mr-2" />
+                  {editingPromotionLetter ? 'Update Letter' : 'Save Letter'}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setShowPromotionForm(false);
+                    setEditingPromotionLetter(null);
+                    setPromotionData({
+                      employeeId: '',
+                      employeeName: '',
+                      currentPosition: '',
+                      newPosition: '',
+                      effectiveDate: new Date().toISOString().split('T')[0],
+                      reason: '',
+                      hasSalaryChange: false,
+                      currentSalary: '',
+                      newSalary: '',
+                      preparedBy: '',
+                      preparedByPosition: '',
+                      approvedBy: '',
+                      approvedByPosition: '',
+                    });
+                  }}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Promotion Letters List */}
+      <Card className="mt-6">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-secondary-900">Promotion Letters</h2>
+            <Button onClick={loadPromotionLetters} variant="secondary" size="sm">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingPromotionLetters ? (
+            <p className="text-sm text-secondary-600">Loading...</p>
+          ) : promotionLetters.length === 0 ? (
+            <p className="text-sm text-secondary-600">No promotion letters found.</p>
+          ) : (
+            <div className="space-y-3">
+              {promotionLetters.map((letter) => (
+                <div key={letter.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <h3 className="font-semibold text-gray-900">{letter.employeeName}</h3>
+                        <span className="text-sm text-gray-500">({letter.employeeId})</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <span className="text-gray-600">From:</span>
+                          <span className="ml-2 font-medium">{letter.currentPosition}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">To:</span>
+                          <span className="ml-2 font-medium text-primary-600">{letter.newPosition}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Effective:</span>
+                          <span className="ml-2">{formatDate(new Date(letter.effectiveDate))}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Created:</span>
+                          <span className="ml-2">{letter.createdAt ? formatDate(new Date(letter.createdAt.seconds * 1000)) : 'N/A'}</span>
+                        </div>
+                        {letter.hasSalaryChange && (
+                          <div className="col-span-2">
+                            <span className="text-gray-600">Salary Change:</span>
+                            <span className="ml-2 font-medium">{letter.currentSalary} → {letter.newSalary}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => printPromotionLetter({ ...letter, currentDate: new Date().toISOString() })}
+                        variant="secondary"
+                        size="sm"
+                      >
+                        <Printer className="w-4 h-4 mr-2" />
+                        Print
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          const emp = employees.find(e => e.fullName === letter.employeeName);
+                          setEditingPromotionLetter(letter);
+                          setPromotionData({
+                            ...letter,
+                            employeeId: emp ? emp.employeeId : letter.employeeId,
+                            currentSalary: letter.currentSalary || '',
+                            newSalary: letter.newSalary || '',
+                          });
+                          setShowPromotionForm(true);
+                        }}
+                        variant="secondary"
+                        size="sm"
+                      >
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit
+                      </Button>
+                      <Button
+                        onClick={async () => {
+                          if (confirm('Are you sure you want to delete this letter?')) {
+                            await deletePromotionLetter(letter.id!);
+                            await logActivity(
+                              'deleted',
+                              'promotion_letter',
+                              letter.employeeId,
+                              `Deleted promotion letter for ${letter.employeeName}`
+                            );
+                            await loadPromotionLetters();
+                          }
+                        }}
+                        variant="secondary"
+                        size="sm"
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Search and Filter */}
       <Card>

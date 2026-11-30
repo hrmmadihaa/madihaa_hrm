@@ -35,7 +35,10 @@ export default function CreateITRequest({ isOpen, onClose, onSuccess }: CreateIT
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.employeeId) return;
+    if (!user?.employeeId) {
+      alert('User profile incomplete. Please contact HR to set up your employee ID.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -77,7 +80,7 @@ export default function CreateITRequest({ isOpen, onClose, onSuccess }: CreateIT
       });
     } catch (error) {
       console.error('Error creating IT request:', error);
-      alert('Error creating IT request');
+      alert('Error creating IT request: ' + (error as any).message);
     } finally {
       setLoading(false);
     }

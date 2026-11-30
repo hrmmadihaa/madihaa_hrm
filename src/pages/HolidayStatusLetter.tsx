@@ -358,13 +358,28 @@ export const HolidayStatusLetter: React.FC = () => {
 
             {/* Signatures */}
             <div className="mt-4 pt-4 border-t border-gray-300">
-              <div className="text-center">
-                <div className="mb-8">
-                  <p className="font-semibold">{signatories.find(s => s.id === selectedSignatory)?.name}</p>
-                  <p className="text-sm text-gray-600">{signatories.find(s => s.id === selectedSignatory)?.title}</p>
+              <div className="grid grid-cols-2 gap-8">
+                <div className="text-center">
+                  <div className="mb-8">
+                    {selectedEmployees.length === 1 ? (
+                      <p className="font-semibold">{employees.find(e => e.id === selectedEmployees[0])?.fullName}</p>
+                    ) : (
+                      <p className="font-semibold">Employee(s)</p>
+                    )}
+                    <p className="text-sm text-gray-600">Employee</p>
+                  </div>
+                  <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
+                    <p className="text-xs text-gray-500">Employee Signature</p>
+                  </div>
                 </div>
-                <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
-                  <p className="text-xs text-gray-500">Signature</p>
+                <div className="text-center">
+                  <div className="mb-8">
+                    <p className="font-semibold">{signatories.find(s => s.id === selectedSignatory)?.name}</p>
+                    <p className="text-sm text-gray-600">{signatories.find(s => s.id === selectedSignatory)?.title}</p>
+                  </div>
+                  <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
+                    <p className="text-xs text-gray-500">Company Signature</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -398,6 +413,10 @@ export const HolidayStatusLetter: React.FC = () => {
           #letter-content p {
             margin-bottom: 0.25em;
           }
+          #letter-content strong {
+            text-decoration: underline;
+            color: #000 !important;
+          }
           #letter-content .space-y-2 > * + * {
             margin-top: 0.4em;
           }
@@ -429,7 +448,19 @@ export const HolidayStatusLetter: React.FC = () => {
             font-size: 0.85em !important;
           }
           #letter-content .border-b-2 {
-            border-bottom-width: 1px !important;
+            border-bottom-width: 2px !important;
+            border-bottom-color: #000 !important;
+          }
+          #letter-content .bg-yellow-50 {
+            background: #fff9e6 !important;
+            border: 1px solid #000 !important;
+          }
+          #letter-content .border-l-4 {
+            border-left-width: 4px !important;
+            border-left-color: #000 !important;
+          }
+          #letter-content .font-semibold {
+            font-weight: bold !important;
           }
         }
       `}</style>

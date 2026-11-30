@@ -1,0 +1,16 @@
+{
+  "name": "firebase-export-scripts",
+  "version": "1.0.0",
+  "description": "Scripts to export Firebase Firestore data and Storage assets",
+  "main": "exportFirestoreData.js",
+  "scripts": {
+    "export:json": "node exportFirestoreData.js json",
+    "export:csv": "node exportFirestoreData.js csv",
+    "export:all": "node exportFirestoreData.js all",
+    "export:storage": "node exportFirestoreData.js storage"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "json2csv": "^6.0.0"
+  }
+}

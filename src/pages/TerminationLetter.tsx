@@ -218,6 +218,16 @@ export default function TerminationLetter({
           <div>Madihaa Company (Pte) Ltd</div>
         </div>
 
+        <div className="letter-closing" style={{ marginTop: '30px' }}>
+          <p>Employee Acknowledgement:</p>
+
+          <div className="signature-space" />
+
+          <strong>{data.employeeName}</strong>
+          <div>Employee</div>
+          <div>Signature</div>
+        </div>
+
         <footer className="letter-footer">
           <span>
             Madihaa Company (Pte) Ltd | {data.companyRegNo}

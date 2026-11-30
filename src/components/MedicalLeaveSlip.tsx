@@ -189,7 +189,7 @@ export default function MedicalLeaveSlip({ isOpen, onClose, employee, startDate,
           <div className="bg-white border-2 border-gray-300 p-6 mb-6" id="medical-slip">
             {/* Company Letterhead */}
             <div className="text-center mb-6 border-b-2 border-gray-300 pb-4">
-              <img src="/Madihaa HRMS Team Logo.png" alt="Madihaa Logo" className="h-20 mx-auto mb-2" />
+              <img src="/Madihaa 2026 (1).png" alt="Madihaa Logo" className="h-20 mx-auto mb-2" />
               <h1 className="text-2xl font-bold text-secondary-900">Madihaa HR Management System</h1>
               <h2 className="text-xl font-semibold text-secondary-700 mt-2">{translations.english.title} / {t.title}</h2>
               <p className="text-sm text-secondary-600">Slip No: {slipNo}</p>

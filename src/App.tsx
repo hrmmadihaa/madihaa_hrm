@@ -34,6 +34,7 @@ import { StaffAttendance } from './pages/StaffAttendance';
 import { PetrolRequests } from './pages/PetrolRequests';
 import { Salary } from './pages/Salary';
 import { FormsAndLetters } from './pages/FormsAndLetters';
+import { ProbationExtensionLetter } from './pages/ProbationExtensionLetter';
 import OfferLetter from './pages/OfferLetter';
 import LOAGenerator from './components/LOAGenerator';
 import MonthlyAttendanceExcel from './pages/MonthlyAttendanceExcel';
@@ -50,6 +51,7 @@ import { Fleet } from './pages/Fleet';
 import { FleetVehicle } from './pages/FleetVehicle';
 import { FleetLicense } from './pages/FleetLicense';
 import { FleetAirportPass } from './pages/FleetAirportPass';
+import { JobDescriptionPage } from './pages/JobDescription';
 
 function App() {
   return (
@@ -96,6 +98,7 @@ function App() {
             <Route path="organization-chart" element={<OrganizationChart />} />
             <Route path="friday-duty" element={<FridayDuty />} />
             <Route path="disciplinary" element={<Disciplinary />} />
+            <Route path="job-descriptions" element={<JobDescriptionPage />} />
             <Route path="petrol-requests" element={<PetrolRequests />} />
             <Route path="fleet" element={<Fleet />} />
             <Route path="fleet/vehicle" element={<FleetVehicle />} />
@@ -103,6 +106,7 @@ function App() {
             <Route path="fleet/airport-pass" element={<FleetAirportPass />} />
             <Route path="salary" element={<Salary />} />
             <Route path="forms-letters" element={<FormsAndLetters />} />
+            <Route path="probation-extension-letter" element={<ProbationExtensionLetter />} />
             <Route path="offer-letter" element={<OfferLetter />} />
             <Route path="letter-of-appointment" element={<LOAGenerator />} />
             <Route path="monthly-attendance" element={<MonthlyAttendanceExcel />} />

@@ -85,6 +85,12 @@ export const PERMISSIONS = {
   IT_PORTAL_CREATE: 'it_portal.create',
   IT_PORTAL_MANAGE: 'it_portal.manage',
   
+  // IT Assets
+  IT_ASSETS_VIEW: 'it_assets.view',
+  IT_ASSETS_CREATE: 'it_assets.create',
+  IT_ASSETS_EDIT: 'it_assets.edit',
+  IT_ASSETS_DELETE: 'it_assets.delete',
+  
   // Disciplinary
   DISCIPLINARY_VIEW: 'disciplinary.view',
   DISCIPLINARY_CREATE: 'disciplinary.create',
@@ -168,6 +174,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.DISCIPLINARY_CREATE,
     PERMISSIONS.DISCIPLINARY_EDIT,
     PERMISSIONS.DISCIPLINARY_DELETE,
+    
+    // IT Assets - Full management
+    PERMISSIONS.IT_ASSETS_VIEW,
+    PERMISSIONS.IT_ASSETS_CREATE,
+    PERMISSIONS.IT_ASSETS_EDIT,
+    PERMISSIONS.IT_ASSETS_DELETE,
   ],
   
   department_manager: [
@@ -247,6 +259,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     // Reports - View and export
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_EXPORT,
+    
+    // IT Portal - View and manage
+    PERMISSIONS.IT_PORTAL_VIEW,
+    PERMISSIONS.IT_PORTAL_MANAGE,
   ],
   
   operations_manager: [
@@ -275,10 +291,16 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   
   it_officer: [
-    // IT Portal - Full access to IT portal only
+    // IT Portal - Full access to IT portal
     PERMISSIONS.IT_PORTAL_VIEW,
     PERMISSIONS.IT_PORTAL_CREATE,
     PERMISSIONS.IT_PORTAL_MANAGE,
+    
+    // IT Assets - Full access to IT assets
+    PERMISSIONS.IT_ASSETS_VIEW,
+    PERMISSIONS.IT_ASSETS_CREATE,
+    PERMISSIONS.IT_ASSETS_EDIT,
+    PERMISSIONS.IT_ASSETS_DELETE,
   ],
   
   supervisor: [

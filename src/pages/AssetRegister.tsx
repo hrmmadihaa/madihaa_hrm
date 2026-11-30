@@ -14,14 +14,27 @@ import {
   generateAssetId
 } from '../lib/itPortal';
 import type { ITAsset } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { hasPermission } from '../lib/permissions';
+import { PERMISSIONS } from '../lib/permissions';
 
 export default function AssetRegister() {
+  const { user } = useAuth();
   const [assets, setAssets] = useState<ITAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingAsset, setEditingAsset] = useState<ITAsset | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+
+  // Check if user has permission to view IT assets
+  if (!user || !hasPermission(user.role, PERMISSIONS.IT_ASSETS_VIEW)) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-secondary-600">You don't have permission to access this page.</p>
+      </div>
+    );
+  }
 
   const [formData, setFormData] = useState({
     name: '',
@@ -151,10 +164,12 @@ export default function AssetRegister() {
           <h1 className="text-2xl sm:text-3xl font-bold text-secondary-900">Asset Register</h1>
           <p className="text-secondary-600 mt-1">Manage company hardware inventory</p>
         </div>
-        <Button onClick={() => { setShowForm(true); setEditingAsset(null); }}>
-          <Plus className="w-4 h-4 mr-2" />
-          Add Asset
-        </Button>
+        {hasPermission(user.role, PERMISSIONS.IT_ASSETS_CREATE) && (
+          <Button onClick={() => { setShowForm(true); setEditingAsset(null); }}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add Asset
+          </Button>
+        )}
       </div>
 
       {/* Filters */}
@@ -221,12 +236,16 @@ export default function AssetRegister() {
                     <td className="py-3 px-4 text-sm text-secondary-700">{asset.assignedToName || '-'}</td>
                     <td className="py-3 px-4">
                       <div className="flex gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => handleEdit(asset)}>
-                          <Edit className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDelete(asset.id)}>
-                          <Trash2 className="w-4 h-4 text-red-600" />
-                        </Button>
+                        {hasPermission(user.role, PERMISSIONS.IT_ASSETS_EDIT) && (
+                          <Button variant="ghost" size="sm" onClick={() => handleEdit(asset)}>
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                        )}
+                        {hasPermission(user.role, PERMISSIONS.IT_ASSETS_DELETE) && (
+                          <Button variant="ghost" size="sm" onClick={() => handleDelete(asset.id)}>
+                            <Trash2 className="w-4 h-4 text-red-600" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

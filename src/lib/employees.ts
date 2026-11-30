@@ -145,6 +145,7 @@ const firestoreToEmployee = (doc: any): Employee => {
     dob: timestampToDate(data.dob),
     wpNo: data.wpNo,
     wpExpDate: timestampToDate(data.wpExpDate),
+    wpFeePaidDate: timestampToDate(data.wpFeePaidDate),
     ppIdNumber: data.ppIdNumber,
     ppIdExpDate: timestampToDate(data.ppIdExpDate),
     visaExpiryDate: timestampToDate(data.visaExpiryDate),
@@ -160,12 +161,9 @@ const firestoreToEmployee = (doc: any): Employee => {
     sn: data.sn,
     sortOrder: data.sortOrder,
     biometricFingerprintUpdated: timestampToDate(data.biometricFingerprintUpdated),
-    visaCancellation: data.visaCancellation ? {
-      submittedDate: timestampToDate(data.visaCancellation.submittedDate),
-      requestNumber: data.visaCancellation.requestNumber,
-      egovLink: data.visaCancellation.egovLink,
-      cancelledAt: timestampToDate(data.visaCancellation.cancelledAt),
-    } : undefined,
+    medProvider: data.medProvider,
+    medPolicyNo: data.medPolicyNo,
+    insuranceProvider: data.insuranceProvider,
   };
 };
 

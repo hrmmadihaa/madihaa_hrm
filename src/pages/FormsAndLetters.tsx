@@ -3,6 +3,7 @@ import { Button } from '../components/ui/Button';
 import { FileText, Mail, Plus, Trash, Edit, Download } from 'lucide-react';
 import { HolidayStatusLetter } from './HolidayStatusLetter';
 import { ProbationNonRenewalLetter } from './ProbationNonRenewalLetter';
+import { ProbationExtensionLetter } from './ProbationExtensionLetter';
 import TerminationLetter from './TerminationLetter';
 import LeaveSalaryRelease from '../components/LeaveSalaryReleasingRequest';
 
@@ -20,6 +21,7 @@ export const FormsAndLetters: React.FC = () => {
   const [showEditor, setShowEditor] = useState(false);
   const [showHolidayLetter, setShowHolidayLetter] = useState(false);
   const [showProbationLetter, setShowProbationLetter] = useState(false);
+  const [showProbationExtensionLetter, setShowProbationExtensionLetter] = useState(false);
   const [showTerminationLetter, setShowTerminationLetter] = useState(false);
   const [showLeaveSalaryRelease, setShowLeaveSalaryRelease] = useState(false);
   const [templates, setTemplates] = useState<FormTemplate[]>([
@@ -36,6 +38,14 @@ export const FormsAndLetters: React.FC = () => {
       name: 'Probation Non-Renewal Letter',
       type: 'letter',
       content: 'Official letter for employees whose probation will not be renewed due to health or fitness reasons.',
+      createdAt: new Date(),
+      isBuiltIn: true
+    },
+    {
+      id: 'probation-extension',
+      name: 'Probation Extension Letter',
+      type: 'letter',
+      content: 'Official letter for employees whose probation is being extended by 1 month before extending to a 1-year contract.',
       createdAt: new Date(),
       isBuiltIn: true
     },
@@ -103,6 +113,8 @@ export const FormsAndLetters: React.FC = () => {
       setShowHolidayLetter(true);
     } else if (template.id === 'probation-non-renewal') {
       setShowProbationLetter(true);
+    } else if (template.id === 'probation-extension') {
+      setShowProbationExtensionLetter(true);
     } else if (template.id === 'termination') {
       setShowTerminationLetter(true);
     } else if (template.id === 'leave-salary-release') {
@@ -304,6 +316,19 @@ export const FormsAndLetters: React.FC = () => {
               <Button variant="ghost" onClick={() => setShowProbationLetter(false)}>✕</Button>
             </div>
             <ProbationNonRenewalLetter />
+          </div>
+        </div>
+      )}
+
+      {/* Probation Extension Letter Modal */}
+      {showProbationExtensionLetter && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 no-print">
+              <h2 className="text-xl font-bold">Probation Extension Letter</h2>
+              <Button variant="ghost" onClick={() => setShowProbationExtensionLetter(false)}>✕</Button>
+            </div>
+            <ProbationExtensionLetter />
           </div>
         </div>
       )}

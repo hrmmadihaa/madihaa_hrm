@@ -43,7 +43,7 @@ export const Attendance = () => {
   const [editedLastPunch, setEditedLastPunch] = useState('');
   const [saving, setSaving] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
-  const [activeTab, setActiveTab] = useState<'upload' | 'history'>('upload');
+  const [activeTab, setActiveTab] = useState<'upload' | 'history' | 'late_report'>('upload');
   const [firebaseAttendance, setFirebaseAttendance] = useState<any[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [deleteAllLoading, setDeleteAllLoading] = useState(false);
@@ -730,6 +730,8 @@ export const Attendance = () => {
   useEffect(() => {
     if (activeTab === 'history') {
       loadFirebaseAttendance();
+    } else if (activeTab === 'late_report') {
+      loadLateReport();
     }
   }, [activeTab]);
 
@@ -2171,7 +2173,8 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
         </Card>
       </div>
 
-      {/* Late/Punctual Report */}
+      {/* Late/Punctual Report - shown when tab is active */}
+      {activeTab === 'late_report' && (
       <Card className="mt-4">
         <CardHeader>
           <div className="flex justify-between items-center">
@@ -2273,6 +2276,7 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Recent Activity / Attendance Data */}
       <Card>
@@ -2299,6 +2303,16 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                 }`}
               >
                 Firebase History
+              </button>
+              <button
+                onClick={() => setActiveTab('late_report')}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === 'late_report'
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
+                }`}
+              >
+                Late/Punctual Report
               </button>
               <button
                 onClick={() => setShowDailyReport(!showDailyReport)}

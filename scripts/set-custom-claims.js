@@ -8,8 +8,8 @@ admin.initializeApp({
 });
 
 async function setCustomClaims() {
-  const email = 'leela@madihaahrms.com';
-  const role = 'supervisor';
+  const email = 'it@madihaahrms.com'; // Change this to the IT officer's email
+  const role = 'it_officer';
 
   try {
     // Get user by email

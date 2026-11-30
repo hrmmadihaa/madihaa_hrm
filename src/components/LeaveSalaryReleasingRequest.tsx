@@ -36,6 +36,7 @@ type RequestData = {
 };
 
 type LeaveSalaryRequest = {
+  id?: string;
   requestNo: string;
   requestType: 'upon_return' | 'leave_salary_advance';
   employeeId: string;
@@ -210,12 +211,12 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
     }
   }, [prefillData]);
 
-  // Fetch leave history when request type changes to leave_salary_advance
+  // Fetch leave history when request type changes to leave_salary_advance (only for new requests, not editing)
   useEffect(() => {
-    if (request.requestType === 'leave_salary_advance' && employee?.id) {
+    if (request.requestType === 'leave_salary_advance' && employee?.id && !prefillData) {
       fetchLeaveHistory(employee.id);
     }
-  }, [request.requestType]);
+  }, [request.requestType, employee?.id]);
 
   const days = useMemo(
     () => request.noOfDays.trim() || calculateDays(request.startDate, request.returnedDate),
@@ -312,8 +313,12 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
       alert('Please select an employee');
       return;
     }
-    if (!request.startDate || !request.returnedDate) {
+    if (request.requestType === 'upon_return' && (!request.startDate || !request.returnedDate)) {
       alert('Please fill in start date and returned date');
+      return;
+    }
+    if (request.requestType === 'leave_salary_advance' && (!request.salaryMonths || request.selectedMonths?.length === 0)) {
+      alert('Please select salary months');
       return;
     }
 
@@ -343,15 +348,28 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
         salaryMonths: request.salaryMonths,
         selectedMonths: request.selectedMonths,
         status: 'applied',
-        createdAt: new Date(),
+        createdAt: prefillData?.createdAt || new Date(),
       };
 
       console.log('Saving leave salary request:', leaveSalaryRequest);
-      const docRef = await addDoc(collection(db, 'leave_salary_requests'), {
-        ...leaveSalaryRequest,
-        createdAt: Timestamp.fromDate(leaveSalaryRequest.createdAt),
-      });
-      console.log('Document saved with ID:', docRef.id);
+
+      if (prefillData && prefillData.id) {
+        // Update existing document
+        const { doc, updateDoc } = await import('firebase/firestore');
+        const docRef = doc(db, 'leave_salary_requests', prefillData.id);
+        await updateDoc(docRef, {
+          ...leaveSalaryRequest,
+          createdAt: Timestamp.fromDate(leaveSalaryRequest.createdAt),
+        });
+        console.log('Document updated with ID:', prefillData.id);
+      } else {
+        // Create new document
+        const docRef = await addDoc(collection(db, 'leave_salary_requests'), {
+          ...leaveSalaryRequest,
+          createdAt: Timestamp.fromDate(leaveSalaryRequest.createdAt),
+        });
+        console.log('Document saved with ID:', docRef.id);
+      }
 
       alert('Leave salary request saved successfully! You can view it on the Salary page.');
       // Redirect to salary page
@@ -389,23 +407,23 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
         .lsr-field input,.lsr-field select,.lsr-field textarea{width:100%;box-sizing:border-box;border:1px solid #d8e0e9;border-radius:6px;padding:9px;font:inherit;font-size:13px;background:#fff;color:#172033}
         .lsr-field textarea{min-height:72px;resize:vertical}.lsr-error{font-size:12px;color:#b42318;margin:8px 0}
         .lsr-preview-wrap{min-width:0;overflow:auto}.lsr-preview-label{display:flex;justify-content:space-between;gap:10px;margin:0 0 10px;font-size:13px}
-        .lsr-paper{width:210mm;height:297mm;min-width:210mm;box-sizing:border-box;margin:0 auto;background:#fff;color:#111;padding:16mm 17mm 14mm;box-shadow:0 2px 12px #0002;position:relative;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45}
-        .lsr-letterhead{display:flex;align-items:center;justify-content:center;position:relative;min-height:25mm;text-align:center;padding-bottom:3mm}
+        .lsr-paper{width:210mm;height:297mm;min-width:210mm;box-sizing:border-box;margin:0 auto;background:#fff;color:#111;padding:15mm 6mm 8mm;box-shadow:0 2px 12px #0002;position:relative;font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.45}
+        .lsr-letterhead{display:flex;align-items:center;justify-content:center;position:relative;min-height:30mm;text-align:center;padding-bottom:3mm}
         .lsr-letterhead img{position:absolute;left:0;top:0;width:27mm;height:23mm;object-fit:contain}
-        .lsr-letterhead-copy{width:100%}.lsr-letterhead h1{font-size:14pt;margin:0 0 5px;font-weight:700}.lsr-letterhead p{font-size:8pt;margin:2px 0}
-        .lsr-rule{border-top:1.2px solid #222;margin:2mm 0 13mm}
-        .lsr-title{text-align:center;font-size:15pt;font-weight:700;text-decoration:underline;margin:0 0 15mm;letter-spacing:.2px}
-        .lsr-staff-grid{display:flex;flex-wrap:wrap;gap:8mm;margin-bottom:12mm}
+        .lsr-letterhead-copy{width:100%}.lsr-letterhead h1{font-size:15pt;margin:0 0 5px;font-weight:700}.lsr-letterhead p{font-size:9pt;margin:2px 0}
+        .lsr-rule{border-top:1.2px solid #222;margin:2mm 0 10mm}
+        .lsr-title{text-align:center;font-size:16pt;font-weight:700;text-decoration:underline;margin:0 0 12mm;letter-spacing:.2px}
+        .lsr-staff-grid{display:flex;flex-wrap:wrap;gap:8mm;margin-bottom:10mm}
         .lsr-staff-grid .lsr-data-block{flex:1;min-width:0}
-        .lsr-request-no{text-align:right;font-size:8pt;margin-top:-11mm;margin-bottom:8mm;color:#333}
-        .lsr-section-title{font-size:11pt;font-weight:700;margin:0 0 5mm}
-        .lsr-data-block{min-width:0}.lsr-data-label{font-size:8.5pt;font-weight:700;display:block;margin-bottom:3mm}.lsr-data-value{min-height:8mm;border-bottom:1px solid #555;padding:1mm 0 2mm;overflow-wrap:anywhere}
-        .lsr-leave-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7mm;margin-bottom:12mm}
-        .lsr-remarks{margin:0 0 9mm}.lsr-remarks-line{border-bottom:1px solid #777;min-height:13mm;padding:2mm 0;white-space:pre-wrap;overflow-wrap:anywhere}
-        .lsr-request-text{font-size:10pt;line-height:1.8;text-align:justify;margin:0 0 18mm}
-        .lsr-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:2mm;text-align:center}
+        .lsr-request-no{text-align:right;font-size:9pt;margin-top:-11mm;margin-bottom:8mm;color:#333}
+        .lsr-section-title{font-size:12pt;font-weight:700;margin:0 0 4mm}
+        .lsr-data-block{min-width:0}.lsr-data-label{font-size:9.5pt;font-weight:700;display:block;margin-bottom:2mm}.lsr-data-value{min-height:8mm;border-bottom:1px solid #555;padding:1mm 0 2mm;overflow-wrap:anywhere;font-size:10.5pt}
+        .lsr-leave-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7mm;margin-bottom:10mm}
+        .lsr-remarks{margin:0 0 8mm}.lsr-remarks-line{border-bottom:1px solid #777;min-height:13mm;padding:2mm 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:10.5pt}
+        .lsr-request-text{font-size:11pt;line-height:1.8;text-align:justify;margin:0 0 15mm}
+        .lsr-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:-5mm;text-align:center}
         .lsr-signature{min-width:0}.lsr-signature-space{height:22mm}.lsr-signature-line{border-top:1px solid #333;padding-top:3mm;font-size:9pt;font-weight:700}
-        .lsr-signature-name{font-size:9pt;margin-top:2mm}.lsr-signature-role{font-size:8pt;margin-top:1mm;color:#333}
+        .lsr-signature-name{font-size:10pt;margin-top:2mm}.lsr-signature-role{font-size:9pt;margin-top:1mm;color:#333}
         .lsr-bottom-note{position:absolute;left:17mm;right:17mm;bottom:10mm;border-top:1px solid #bbb;padding-top:3mm;text-align:center;font-size:7pt;color:#666}
         .lsr-months-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
         .lsr-month-checkbox{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
@@ -413,9 +431,14 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
         @media(max-width:950px){.lsr-layout{grid-template-columns:1fr}.lsr-editor{max-height:none}}
         @page{size:A4 portrait;margin:0}
         @media print{
-          html,body,#root{margin:0!important;padding:0!important;width:210mm!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-          .lsr-app{padding:0!important;margin:0!important;background:#fff!important}.lsr-toolbar,.lsr-editor,.lsr-preview-label{display:none!important}
-          .lsr-layout{display:block!important;margin:0!important}.lsr-preview-wrap{overflow:visible!important}.lsr-paper{width:210mm!important;height:297mm!important;min-width:210mm!important;margin:0!important;box-shadow:none!important;overflow:hidden!important;page-break-after:avoid!important;break-after:avoid!important}
+          html,body,#root{margin:0!important;padding:0!important;width:210mm!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden!important}
+          aside,header,nav,.fixed,.lg\:fixed,.lg\:block,.min-h-screen,.bg-secondary-50{display:none!important}
+          .lsr-app{padding:0!important;margin:0!important;background:#fff!important;overflow:hidden!important;position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important}.lsr-toolbar,.lsr-editor,.lsr-preview-label,.no-print{display:none!important}
+          .lsr-layout{display:block!important;margin:0!important;overflow:hidden!important;max-width:none!important}.lsr-preview-wrap{overflow:visible!important;display:block!important;margin:0!important}.lsr-paper{width:210mm!important;height:297mm!important;min-width:210mm!important;margin:0 auto!important;box-shadow:none!important;overflow:visible!important;page-break-after:avoid!important;break-after:avoid!important;background:#fff!important;position:relative!important;border:none!important;font-size:12pt!important;line-height:1.5!important}
+          *{background:#fff!important;color:#000!important}
+          ::-webkit-scrollbar{display:none!important}
+          .lg\:pl-80{padding-left:0!important}
+          .lsr-data-label{font-size:10pt!important}.lsr-data-value{font-size:11pt!important}.lsr-section-title{font-size:13pt!important}.lsr-title{font-size:16pt!important}.lsr-signature-name{font-size:10pt!important}.lsr-signature-role{font-size:9pt!important}.lsr-request-text{font-size:11pt!important}
         }
       `}</style>
 
@@ -625,7 +648,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
               </div>
             </div>
 
-            <div className="lsr-bottom-note">Madihaa Company Pvt Ltd · Leave Salary Releasing Request · {requestNo}</div>
+            <div className="lsr-bottom-note no-print">Madihaa Company Pvt Ltd · Leave Salary Releasing Request · {requestNo}</div>
           </article>
         </main>
       </div>

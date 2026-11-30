@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import {
   Menu, X, User, LogOut, Settings,
   LayoutDashboard, Users, Calendar, CalendarCheck,
@@ -18,6 +18,10 @@ export const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [itMenuOpen, setItMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
+  const location = useLocation();
+
+  // Hide notifications on specific pages
+  const hideNotifications = location.pathname === '/salary' || location.pathname === '/disciplinary';
 
   // Simplified navigation for employee role
   const employeeNavigation = [
@@ -51,6 +55,7 @@ export const Layout: React.FC = () => {
     { name: 'Leave', href: '/leave', icon: CalendarCheck },
     { name: 'Friday Duty', href: '/friday-duty', icon: CalendarDays },
     { name: 'Disciplinary', href: '/disciplinary', icon: AlertTriangle },
+    { name: 'Job Descriptions', href: '/job-descriptions', icon: FileText },
     { name: 'Payroll', href: '/payroll', icon: DollarSign },
     { name: 'Bonus', href: '/bonus', icon: Gift },
     { name: 'Deductions', href: '/deductions', icon: Minus },
@@ -79,8 +84,8 @@ export const Layout: React.FC = () => {
   return (
     <div className="min-h-screen bg-secondary-50">
       {/* Notification Banner */}
-      <NotificationBanner />
-      
+      {!hideNotifications && <NotificationBanner />}
+
       {/* Mobile sidebar backdrop */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -326,8 +331,8 @@ export const Layout: React.FC = () => {
             </button>
 
             <div className="flex items-center space-x-4">
-              <NotificationBell />
-              <ActivityNotifications />
+              {!hideNotifications && <NotificationBell />}
+              {!hideNotifications && <ActivityNotifications />}
               <button className="p-2 text-secondary-600 hover:text-secondary-900">
                 <Settings className="w-6 h-6" />
               </button>

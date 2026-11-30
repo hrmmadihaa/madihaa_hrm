@@ -20,6 +20,14 @@ export const ProbationNonRenewalLetter: React.FC = () => {
   const [sickLeavesCount, setSickLeavesCount] = useState(0);
   const [emergencyLeavesCount, setEmergencyLeavesCount] = useState(0);
   const [attendancePercentage, setAttendancePercentage] = useState(0);
+  const [customSummary, setCustomSummary] = useState('');
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [customReasoning, setCustomReasoning] = useState('');
+  const [customDecision, setCustomDecision] = useState('');
+  const [customNotice, setCustomNotice] = useState('');
+  const [editingReasoning, setEditingReasoning] = useState(false);
+  const [editingDecision, setEditingDecision] = useState(false);
+  const [editingNotice, setEditingNotice] = useState(false);
 
   const signatories = [
     { id: 'operation-manager', name: 'Abdul Rahman Gasim', title: 'Operation Manager' },
@@ -280,6 +288,18 @@ export const ProbationNonRenewalLetter: React.FC = () => {
               ← Back to Edit
             </Button>
             <div className="flex gap-3">
+              <Button variant="secondary" onClick={() => setEditingSummary(!editingSummary)}>
+                {editingSummary ? 'Cancel Edit' : 'Edit Summary'}
+              </Button>
+              <Button variant="secondary" onClick={() => setEditingReasoning(!editingReasoning)}>
+                {editingReasoning ? 'Cancel Edit' : 'Edit Reasoning'}
+              </Button>
+              <Button variant="secondary" onClick={() => setEditingDecision(!editingDecision)}>
+                {editingDecision ? 'Cancel Edit' : 'Edit Decision'}
+              </Button>
+              <Button variant="secondary" onClick={() => setEditingNotice(!editingNotice)}>
+                {editingNotice ? 'Cancel Edit' : 'Edit Notice'}
+              </Button>
               <Button onClick={handleSaveToFirebase}>
                 <Save className="w-4 h-4 mr-2" />
                 Save to Firebase
@@ -340,27 +360,72 @@ export const ProbationNonRenewalLetter: React.FC = () => {
 
               <p>
                 <strong>Leave Record Summary:</strong><br />
-                Attendance During Probation: {attendancePercentage}%<br />
-                {sickLeavesCount > 0 && <>Sick Leaves Taken: {sickLeavesCount} days<br /></>}
-                {emergencyLeavesCount > 0 && <>Emergency Leaves Taken: {emergencyLeavesCount} days<br /></>}
-                {absencesCount > 0 && <>Unapproved Absences: {absencesCount} days<br /></>}
-                {sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 && <>No significant leave records during probation period</>}
+                {editingSummary ? (
+                  <textarea
+                    value={customSummary || `Attendance During Probation: ${attendancePercentage}%\n${sickLeavesCount > 0 ? `Sick Leaves Taken: ${sickLeavesCount} days\n` : ''}${emergencyLeavesCount > 0 ? `Emergency Leaves Taken: ${emergencyLeavesCount} days\n` : ''}${absencesCount > 0 ? `Unapproved Absences: ${absencesCount} days\n` : ''}${sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 ? 'No significant leave records during probation period' : ''}`}
+                    onChange={(e) => setCustomSummary(e.target.value)}
+                    className="w-full border border-gray-300 rounded p-2 text-xs mt-1 no-print"
+                    rows={4}
+                  />
+                ) : null}
+                <div className={editingSummary ? 'hidden' : ''}>
+                  {customSummary || (
+                    <>
+                      Attendance During Probation: {attendancePercentage}%<br />
+                      {sickLeavesCount > 0 && <>Sick Leaves Taken: {sickLeavesCount} days<br /></>}
+                      {emergencyLeavesCount > 0 && <>Emergency Leaves Taken: {emergencyLeavesCount} days<br /></>}
+                      {absencesCount > 0 && <>Unapproved Absences: {absencesCount} days<br /></>}
+                      {sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 && <>No significant leave records during probation period</>}
+                    </>
+                  )}
+                </div>
               </p>
 
-              <p>
-                After careful review of your performance and attendance during the probationary period, management has determined that your health condition and physical fitness for the role do not meet the requirements of the position. The frequency of sick leaves and absences indicates ongoing health concerns that affect your ability to consistently fulfill the duties and responsibilities of your role.
+              {editingReasoning ? (
+                <textarea
+                  value={customReasoning || 'After careful review of your performance and attendance during the probationary period, management has determined that your health condition and physical fitness for the role do not meet the requirements of the position. The frequency of sick leaves and absences indicates ongoing health concerns that affect your ability to consistently fulfill the duties and responsibilities of your role.'}
+                  onChange={(e) => setCustomReasoning(e.target.value)}
+                  className="w-full border border-gray-300 rounded p-2 text-xs mt-1 no-print"
+                  rows={3}
+                />
+              ) : null}
+              <p className={editingReasoning ? 'hidden' : ''}>
+                {customReasoning || 'After careful review of your performance and attendance during the probationary period, management has determined that your health condition and physical fitness for the role do not meet the requirements of the position. The frequency of sick leaves and absences indicates ongoing health concerns that affect your ability to consistently fulfill the duties and responsibilities of your role.'}
               </p>
 
-              <p>
-                Based on these factors, the company has decided not to continue with your employment beyond the one-year contract period. This decision is final and has been made after thorough consideration of all relevant circumstances.
+              {editingDecision ? (
+                <textarea
+                  value={customDecision || 'Based on these factors, the company has decided not to continue with your employment beyond the one-year contract period. This decision is final and has been made after thorough consideration of all relevant circumstances.'}
+                  onChange={(e) => setCustomDecision(e.target.value)}
+                  className="w-full border border-gray-300 rounded p-2 text-xs mt-1 no-print"
+                  rows={2}
+                />
+              ) : null}
+              <p className={editingDecision ? 'hidden' : ''}>
+                {customDecision || 'Based on these factors, the company has decided not to continue with your employment beyond the one-year contract period. This decision is final and has been made after thorough consideration of all relevant circumstances.'}
               </p>
 
-              <p className="bg-yellow-50 border-l-4 border-yellow-400 p-4">
+              {editingNotice ? (
+                <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 no-print">
+                  <strong>IMPORTANT NOTICE:</strong><br />
+                  <textarea
+                    value={customNotice || `- Your employment will officially end on ${probationEndDate ? formatDate(new Date(probationEndDate)) : 'the probation end date'}\n- Please complete all exit formalities with the HR department\n- Return all company property including ID card, keys, and any equipment\n- Clear any outstanding dues or advances before the final working day`}
+                    onChange={(e) => setCustomNotice(e.target.value)}
+                    className="w-full border border-gray-300 rounded p-2 text-xs mt-1"
+                    rows={4}
+                  />
+                </div>
+              ) : null}
+              <p className={`bg-yellow-50 border-l-4 border-yellow-400 p-4 ${editingNotice ? 'hidden' : ''}`}>
                 <strong>IMPORTANT NOTICE:</strong><br />
-                - Your employment will officially end on {probationEndDate ? formatDate(new Date(probationEndDate)) : 'the probation end date'}<br />
-                - Please complete all exit formalities with the HR department<br />
-                - Return all company property including ID card, keys, and any equipment<br />
-                - Clear any outstanding dues or advances before the final working day
+                {customNotice || (
+                  <>
+                    - Your employment will officially end on {probationEndDate ? formatDate(new Date(probationEndDate)) : 'the probation end date'}<br />
+                    - Please complete all exit formalities with the HR department<br />
+                    - Return all company property including ID card, keys, and any equipment<br />
+                    - Clear any outstanding dues or advances before the final working day
+                  </>
+                )}
               </p>
 
               <p>
@@ -376,13 +441,24 @@ export const ProbationNonRenewalLetter: React.FC = () => {
 
             {/* Signatures */}
             <div className="mt-4 pt-4 border-t border-gray-300">
-              <div className="text-center">
-                <div className="mb-8">
-                  <p className="font-semibold">{signatories.find(s => s.id === selectedSignatory)?.name}</p>
-                  <p className="text-sm text-gray-600">{signatories.find(s => s.id === selectedSignatory)?.title}</p>
+              <div className="grid grid-cols-2 gap-8">
+                <div className="text-center">
+                  <div className="mb-8">
+                    <p className="font-semibold">{selectedEmployeeData?.fullName}</p>
+                    <p className="text-sm text-gray-600">Employee</p>
+                  </div>
+                  <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
+                    <p className="text-xs text-gray-500">Employee Signature</p>
+                  </div>
                 </div>
-                <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
-                  <p className="text-xs text-gray-500">Signature</p>
+                <div className="text-center">
+                  <div className="mb-8">
+                    <p className="font-semibold">{signatories.find(s => s.id === selectedSignatory)?.name}</p>
+                    <p className="text-sm text-gray-600">{signatories.find(s => s.id === selectedSignatory)?.title}</p>
+                  </div>
+                  <div className="border-t border-gray-400 pt-1 inline-block min-w-40">
+                    <p className="text-xs text-gray-500">Company Signature</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -416,6 +492,27 @@ export const ProbationNonRenewalLetter: React.FC = () => {
           #letter-content p {
             margin-bottom: 0.25em;
           }
+          #letter-content strong {
+            text-decoration: underline;
+            color: #000 !important;
+          }
+          #letter-content textarea {
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            resize: none !important;
+            font-size: 11pt !important;
+            line-height: 1.25 !important;
+            background: transparent !important;
+            color: black !important;
+            overflow: visible !important;
+            height: auto !important;
+            min-height: auto !important;
+            max-height: none !important;
+            white-space: pre-wrap !important;
+            display: inline !important;
+          }
           #letter-content .space-y-2 > * + * {
             margin-top: 0.4em;
           }
@@ -447,7 +544,19 @@ export const ProbationNonRenewalLetter: React.FC = () => {
             font-size: 0.85em !important;
           }
           #letter-content .border-b-2 {
-            border-bottom-width: 1px !important;
+            border-bottom-width: 2px !important;
+            border-bottom-color: #000 !important;
+          }
+          #letter-content .bg-yellow-50 {
+            background: #fff9e6 !important;
+            border: 1px solid #000 !important;
+          }
+          #letter-content .border-l-4 {
+            border-left-width: 4px !important;
+            border-left-color: #000 !important;
+          }
+          #letter-content .font-semibold {
+            font-weight: bold !important;
           }
         }
       `}</style>

@@ -13,8 +13,8 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isAuthenticated() &&
-             request.auth.token.role == role;
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
     function isHRManager() {
@@ -249,6 +249,24 @@ service cloud.firestore {
       allow create, update, delete: if isSuperAdmin() || isHRManager();
     }
 
+    // Airport passes collection
+    match /airportPasses {
+      allow list: if isAuthenticated();
+    }
+    match /airportPasses/{passId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isSuperAdmin() || isHRManager() || isSupervisor();
+    }
+
+    // Licenses collection
+    match /licenses {
+      allow list: if isAuthenticated();
+    }
+    match /licenses/{licenseId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isSuperAdmin() || isHRManager() || isSupervisor();
+    }
+
     // Salary records collection
     match /salary_records {
       allow list: if isAuthenticated();
@@ -346,6 +364,9 @@ service cloud.firestore {
     }
 
     // IT Assets collection
+    match /itAssets {
+      allow list: if isAuthenticated();
+    }
     match /itAssets/{assetId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isITOfficer() || isSuperAdmin() || isHRManager();

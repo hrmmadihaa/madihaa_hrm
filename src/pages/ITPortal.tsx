@@ -25,6 +25,8 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import type { ITRequest, ITRequestStatus } from '../types';
 import CreateITRequest from '../components/CreateITRequest';
+import { hasPermission } from '../lib/permissions';
+import { PERMISSIONS } from '../lib/permissions';
 
 export default function ITPortal() {
   const { user } = useAuth();
@@ -33,6 +35,15 @@ export default function ITPortal() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<ITRequest | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+
+  // Check if user has permission to view IT portal
+  if (!user || !hasPermission(user.role, PERMISSIONS.IT_PORTAL_VIEW)) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-secondary-600">You don't have permission to access this page.</p>
+      </div>
+    );
+  }
 
   useEffect(() => {
     loadRequests();
@@ -206,10 +217,12 @@ export default function ITPortal() {
           <h1 className="text-2xl sm:text-3xl font-bold text-secondary-900">IT Portal</h1>
           <p className="text-secondary-600 mt-1">Manage IT requests, assets, and access permissions</p>
         </div>
-        <Button onClick={() => setShowCreateForm(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          New Request
-        </Button>
+        {hasPermission(user.role, PERMISSIONS.IT_PORTAL_CREATE) && (
+          <Button onClick={() => setShowCreateForm(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            New Request
+          </Button>
+        )}
       </div>
 
       <CreateITRequest 
