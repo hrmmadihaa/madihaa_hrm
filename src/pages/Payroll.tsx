@@ -21,6 +21,7 @@ export const Payroll = () => {
   const { user } = useAuth();
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
   const [payrollData, setPayrollData] = useState<PayrollRecord[]>([]);
   const [summary, setSummary] = useState<PayrollSummary | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -90,6 +91,46 @@ export const Payroll = () => {
   ];
 
   const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
+
+  // Filter employees by area
+  const filterEmployeesByArea = (employee: Employee) => {
+    if (areaFilter === 'all') {
+      return (employee.status || 'active').toLowerCase() === 'active';
+    }
+
+    const isActive = (employee.status || 'active').toLowerCase() === 'active';
+    const jobLevel = employee.jobLevel?.toLowerCase() || '';
+    const workSite = employee.workSite?.toLowerCase() || '';
+    const country = employee.country?.toLowerCase() || '';
+    const isMaldivian = country.includes('maldives') || country.includes('mv');
+
+    switch (areaFilter) {
+      case 'male-junior':
+        return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('junior');
+      case 'hulhumale-junior':
+        return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('junior');
+      case 'male-senior':
+        return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('senior');
+      case 'hulhumale-senior':
+        return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('senior');
+      case 'batuta-maldives':
+        return isActive && workSite.includes('batuta');
+      case 'madi-grand':
+        return isActive && workSite.includes('madi grand');
+      case 'bokaifushi':
+        return isActive && !isMaldivian && workSite.includes('bokaifushi');
+      case 'local':
+        return isActive && isMaldivian;
+      default:
+        return isActive;
+    }
+  };
+
+  // Filter payroll data based on area filter
+  const filteredPayrollData = payrollData.filter(payroll => {
+    const employee = employees.find(emp => emp.id === payroll.employeeId);
+    return employee ? filterEmployeesByArea(employee) : false;
+  });
 
   const generatePayslipPDF = (payroll: PayrollRecord) => {
     const employee = employees.find(emp => emp.id === payroll.employeeId);
@@ -176,7 +217,7 @@ export const Payroll = () => {
 
     try {
       setProcessing(true);
-      const payrollIds = payrollData.map(p => p.id);
+      const payrollIds = filteredPayrollData.map(p => p.id);
       await processPayrollRun(payrollIds, user?.id || 'system');
       await logActivity(
         'processed',
@@ -207,12 +248,12 @@ export const Payroll = () => {
 
     try {
       setGenerating(true);
-      await generatePayrollFromEmployees(selectedMonth, selectedYear);
+      await generatePayrollFromEmployees(selectedMonth, selectedYear, areaFilter);
       await logActivity(
         'generated',
         'payroll',
         undefined,
-        `Generated payroll for ${months[selectedMonth - 1]} ${selectedYear}`
+        `Generated payroll for ${months[selectedMonth - 1]} ${selectedYear} (${areaFilter === 'all' ? 'all areas' : areaFilter})`
       );
       await loadPayrollData();
       alert('Payroll generated successfully!');
@@ -298,6 +339,24 @@ export const Payroll = () => {
                 {years.map(year => (
                   <option key={year} value={year}>{year}</option>
                 ))}
+              </select>
+            </div>
+            <div className="flex-1">
+              <label className="block text-sm font-medium text-secondary-700 mb-1">Area/Position</label>
+              <select
+                value={areaFilter}
+                onChange={(e) => setAreaFilter(e.target.value as any)}
+                className="w-full px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+              >
+                <option value="all">All Areas</option>
+                <option value="local">Locals</option>
+                <option value="male-junior">Male Junior</option>
+                <option value="male-senior">Male Senior</option>
+                <option value="hulhumale-junior">Hulhumale Junior</option>
+                <option value="hulhumale-senior">Hulhumale Senior</option>
+                <option value="batuta-maldives">Batuta Maldives</option>
+                <option value="madi-grand">Madi Grand</option>
+                <option value="bokaifushi">Bokaifushi</option>
               </select>
             </div>
           </div>
@@ -428,7 +487,7 @@ export const Payroll = () => {
         
         {/* Mobile Cards */}
         <div className="sm:hidden space-y-4 p-4">
-          {payrollData.map((payroll, index) => (
+          {filteredPayrollData.map((payroll, index) => (
             <motion.div
               key={payroll.id}
               initial={{ opacity: 0 }}
@@ -521,7 +580,7 @@ export const Payroll = () => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-secondary-200">
-              {payrollData.map((payroll, index) => (
+              {filteredPayrollData.map((payroll, index) => (
                 <motion.tr
                   key={payroll.id}
                   initial={{ opacity: 0 }}

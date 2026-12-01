@@ -323,14 +323,46 @@ export const generatePayslipData = async (payrollId: string) => {
 };
 
 // Generate payroll from employee salary data
-export const generatePayrollFromEmployees = async (month: number, year: number) => {
+export const generatePayrollFromEmployees = async (month: number, year: number, areaFilter?: string) => {
   try {
     const { getEmployees } = await import('./employees');
     const { getOvertimeRequests, calculateOvertimeRate } = await import('./overtime');
     const { getAttendanceStatsForPayroll } = await import('./attendance');
     const employees = await getEmployees();
 
-    const activeEmployees = employees.filter(emp => emp.status === 'active');
+    // Filter employees by area if specified
+    let activeEmployees = employees.filter(emp => emp.status === 'active');
+
+    if (areaFilter && areaFilter !== 'all') {
+      activeEmployees = activeEmployees.filter(employee => {
+        const isActive = (employee.status || 'active').toLowerCase() === 'active';
+        const jobLevel = employee.jobLevel?.toLowerCase() || '';
+        const workSite = employee.workSite?.toLowerCase() || '';
+        const country = employee.country?.toLowerCase() || '';
+        const isMaldivian = country.includes('maldives') || country.includes('mv');
+
+        switch (areaFilter) {
+          case 'male-junior':
+            return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('junior');
+          case 'hulhumale-junior':
+            return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('junior');
+          case 'male-senior':
+            return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('senior');
+          case 'hulhumale-senior':
+            return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('senior');
+          case 'batuta-maldives':
+            return isActive && workSite.includes('batuta');
+          case 'madi-grand':
+            return isActive && workSite.includes('madi grand');
+          case 'bokaifushi':
+            return isActive && !isMaldivian && workSite.includes('bokaifushi');
+          case 'local':
+            return isActive && isMaldivian;
+          default:
+            return isActive;
+        }
+      });
+    }
 
     const payrollRecords = await Promise.all(activeEmployees.map(async (employee) => {
       const salary = employee.salaryAllowances || {};

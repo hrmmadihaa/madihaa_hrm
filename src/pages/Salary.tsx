@@ -621,7 +621,6 @@ export const Salary: React.FC = () => {
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Other Allowances</th>
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Attendance</th>
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Living</th>
-                  <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Food</th>
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gross Salary</th>
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pension</th>
                   <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Net Salary</th>
@@ -633,8 +632,7 @@ export const Salary: React.FC = () => {
                 const salary = getEmployeeSalary(employee.id);
                 const grossSalary = salary ?
                   salary.basicSalary + salary.otAllowances + salary.otherAllowances +
-                  salary.attendanceAllowance + salary.livingAllowance +
-                  salary.foodAllowance : 0;
+                  salary.attendanceAllowance + salary.livingAllowance : 0;
                 // Auto-calculate pension (7% of basic salary)
                 // Only for Maldivians under 65 years old
                 const isMaldivian = employee.country?.toLowerCase().includes('maldives') || employee.country?.toLowerCase().includes('mv');
@@ -648,7 +646,7 @@ export const Salary: React.FC = () => {
                     <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       {employee.sortOrder?.[areaFilter] || '-'}
                     </td>
-                    <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    <td className="px-3 py-4 text-sm font-medium text-gray-900">
                       {employee.fullName}
                     </td>
                     <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -668,9 +666,6 @@ export const Salary: React.FC = () => {
                     </td>
                     <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
                       {salary ? `MVR ${salary.livingAllowance.toLocaleString()}` : '-'}
-                    </td>
-                    <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {salary ? `MVR ${salary.foodAllowance.toLocaleString()}` : '-'}
                     </td>
                     <td className="px-3 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
                       {salary ? `MVR ${grossSalary.toLocaleString()}` : '-'}
