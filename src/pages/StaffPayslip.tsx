@@ -9,6 +9,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import madihaaLogo from '/Madihaa 2026 (1).png';
 import { formatDate } from '../lib/dateUtils';
+import Payslip from '../components/Payslip/Payslip';
 
 export const StaffPayslip = () => {
   const { user } = useAuth();
@@ -18,6 +19,8 @@ export const StaffPayslip = () => {
   const [loading, setLoading] = useState(true);
   const [employeeDocId, setEmployeeDocId] = useState<string | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [selectedPayroll, setSelectedPayroll] = useState<PayrollRecord | null>(null);
 
   const loadPayrollData = useCallback(async () => {
     try {
@@ -61,6 +64,50 @@ export const StaffPayslip = () => {
   ];
 
   const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
+
+  const convertToPayslipData = (payroll: PayrollRecord): any => {
+    const loanDeductions = payroll.loans.reduce((sum, l) => sum + l.installmentAmount, 0);
+
+    return {
+      companyName: "Madihaa Company Pvt Ltd",
+      companyReg: "C-0014/1985",
+      month: months[selectedMonth - 1],
+      year: selectedYear.toString(),
+      sheetNo: payroll.id?.slice(-6) || "N/A",
+
+      employeeName: employee?.fullName || 'N/A',
+      staffId: employee?.employeeId || user?.employeeId || 'N/A',
+      nationality: employee?.country || 'N/A',
+      position: employee?.designation || 'N/A',
+      basicSalary: payroll.basicSalary,
+
+      payments: {
+        basicSalary: payroll.basicSalary,
+        otherAllowance: payroll.allowances.find(a => a.name === 'Other Allowance')?.amount || 0,
+        otAllowance: payroll.allowances.find(a => a.name === 'Overtime Allowance')?.amount || 0,
+        attendanceAllowance: payroll.allowances.find(a => a.name === 'Attendance Allowance')?.amount || 0,
+        foodAllowance: payroll.allowances.find(a => a.name === 'Food Allowance')?.amount || 0,
+        livingAllowance: payroll.allowances.find(a => a.name === 'Living Allowance')?.amount || 0,
+        fridayAllowance: payroll.allowances.find(a => a.name === 'Friday Allowance')?.amount || 0,
+      },
+
+      deductions: {
+        absentDeductions: payroll.deductions.find(d => d.name === 'Absent Deductions')?.amount || 0,
+        loanAndOthers: loanDeductions,
+        pension: payroll.deductions.find(d => d.name === 'Pension')?.amount || 0,
+        absentDays: 31,
+        noOfFridays: 0,
+      },
+
+      paidDate: payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '',
+      accountNo: (employee as any)?.bankAccountNumber || '8000354291',
+      bankName: 'Commercial Bank of Maldives',
+      date: '',
+      employeeSign: '',
+      approvedBy: '',
+      remarks: '',
+    };
+  };
 
   const generatePayslipPDF = (payroll: PayrollRecord) => {
     const doc = new jsPDF();
@@ -292,185 +339,35 @@ export const StaffPayslip = () => {
           {payrollData.map((payroll) => (
             <Card key={payroll.id}>
               <CardContent className="p-6">
-                {/* Header with Logo */}
-                <div className="flex items-center gap-4 mb-6 pb-6 border-b">
-                  <img src={madihaaLogo} alt="Madihaa Logo" className="w-24 h-20 object-contain" />
+                <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="text-xl font-bold text-blue-900">Madihaa Company Pvt Ltd</h3>
-                    <p className="text-sm text-gray-500">(C-014/1985)</p>
-                    <p className="text-base font-semibold text-blue-900 mt-1">
-                      Pay Slip for {months[selectedMonth - 1]}-{selectedYear}
+                    <h3 className="text-lg font-bold text-secondary-900">
+                      {months[selectedMonth - 1]} {selectedYear}
+                    </h3>
+                    <p className="text-sm text-secondary-600">
+                      Status: <span className={`px-2 py-1 rounded text-xs font-medium ${
+                        payroll.status === 'paid' ? 'bg-green-100 text-green-800' :
+                        payroll.status === 'approved' ? 'bg-blue-100 text-blue-800' :
+                        payroll.status === 'processed' ? 'bg-yellow-100 text-yellow-800' :
+                        'bg-gray-100 text-gray-800'
+                      }`}>
+                        {payroll.status.charAt(0).toUpperCase() + payroll.status.slice(1)}
+                      </span>
                     </p>
                   </div>
-                  <div className="ml-auto">
-                    <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                      payroll.status === 'paid' ? 'bg-green-100 text-green-800' :
-                      payroll.status === 'approved' ? 'bg-blue-100 text-blue-800' :
-                      payroll.status === 'processed' ? 'bg-yellow-100 text-yellow-800' :
-                      'bg-gray-100 text-gray-800'
-                    }`}>
-                      {payroll.status.charAt(0).toUpperCase() + payroll.status.slice(1)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Employee Info */}
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="space-y-2">
-                    <div className="flex">
-                      <span className="font-semibold w-28">Name:</span>
-                      <span className="text-gray-700">{employee?.fullName || 'N/A'}</span>
-                    </div>
-                    <div className="flex">
-                      <span className="font-semibold w-28">Staff ID:</span>
-                      <span className="text-gray-700">{employee?.employeeId || user?.employeeId || 'N/A'}</span>
-                    </div>
-                    <div className="flex">
-                      <span className="font-semibold w-28">Nationality:</span>
-                      <span className="text-gray-700">{employee?.country || 'N/A'}</span>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex">
-                      <span className="font-semibold w-28">Sheet Ref:</span>
-                      <span className="text-gray-700">{payroll.id?.slice(-6) || 'N/A'}</span>
-                    </div>
-                    <div className="flex">
-                      <span className="font-semibold w-28">Position:</span>
-                      <span className="text-gray-700">{employee?.designation || 'N/A'}</span>
-                    </div>
-                    <div className="flex">
-                      <span className="font-semibold w-28">Basic:</span>
-                      <span className="text-gray-700">MVR {payroll.basicSalary.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Payment Details */}
-                <div className="mb-6">
-                  <h4 className="text-lg font-bold text-blue-600 mb-3">Payment Details (MVR)</h4>
-                  <div className="bg-green-50 rounded-lg p-4 space-y-2">
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Basic Salary:</span>
-                      <span className="text-green-700">{payroll.basicSalary.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Other Allowance:</span>
-                      <span className="text-green-700">{payroll.allowances.find(a => a.name === 'Other Allowance')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Food Allowance:</span>
-                      <span className="text-green-700">{payroll.allowances.find(a => a.name === 'Food Allowance')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Overtime Allowance:</span>
-                      <span className="text-green-700">{payroll.allowances.find(a => a.name === 'Overtime Allowance')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">SP Allowance:</span>
-                      <span className="text-green-700">{payroll.allowances.find(a => a.name === 'SP Allowance')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Friday Allowance:</span>
-                      <span className="text-green-700">{payroll.allowances.find(a => a.name === 'Friday Allowance')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="border-t border-green-200 pt-2 mt-2 flex justify-between font-bold text-lg">
-                      <span>Total Earnings:</span>
-                      <span className="text-green-800">{payroll.grossSalary.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Deductions */}
-                <div className="mb-6">
-                  <h4 className="text-lg font-bold text-red-600 mb-3">Deductions (MVR)</h4>
-                  <div className="bg-red-50 rounded-lg p-4 space-y-2">
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Absent Deductions:</span>
-                      <span className="text-red-700">{payroll.deductions.find(d => d.name === 'Absent Deductions')?.amount.toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Loan and others:</span>
-                      <span className="text-red-700">{payroll.loans.reduce((sum, l) => sum + l.installmentAmount, 0).toLocaleString() || '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Present days:</span>
-                      <span className="text-gray-700">31.00</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">Absent Days:</span>
-                      <span className="text-gray-700">-</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-semibold">No. of Fridays:</span>
-                      <span className="text-gray-700">-</span>
-                    </div>
-                    <div className="border-t border-red-200 pt-2 mt-2 flex justify-between font-bold text-lg">
-                      <span>Total Deduction:</span>
-                      <span className="text-red-800">{payroll.deductions.reduce((sum, d) => sum + d.amount, 0).toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Net Salary */}
-                <div className="bg-blue-50 rounded-lg p-4 mb-6">
-                  <div className="flex justify-between items-center">
-                    <span className="text-lg font-bold text-blue-900">Net Salary Payment:</span>
-                    <span className="text-2xl font-bold text-blue-600">MVR {payroll.netSalary.toLocaleString()}</span>
-                  </div>
-                </div>
-
-                {/* Payment Info */}
-                <div className="space-y-2 mb-6">
-                  <div className="flex">
-                    <span className="font-semibold w-36">Paid Date:</span>
-                    <span className="text-gray-700">{payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '00-Jan-00'}</span>
-                  </div>
-                  <div className="flex">
-                    <span className="font-semibold w-36">Credited A/C No:</span>
-                    <span className="text-gray-700">{(employee as any)?.bankAccountNumber || '8000354291'}</span>
-                  </div>
-                  <div className="flex">
-                    <span className="font-semibold w-36">Bank:</span>
-                    <span className="text-gray-700">Commercial Bank of Maldives</span>
-                  </div>
-                </div>
-
-                {/* Signatures */}
-                <div className="grid grid-cols-2 gap-8 pt-4 border-t">
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="font-semibold">Date:</span>
-                      <span className="border-b border-gray-400 flex-1"></span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">Employee sign:</span>
-                      <span className="border-b border-gray-400 flex-1"></span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">Approved By:</span>
-                      <span className="border-b border-gray-400 flex-1"></span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Remarks */}
-                <div className="mt-6 pt-4 border-t">
-                  <span className="font-semibold">Remarks:</span>
-                  <span className="ml-2">-</span>
-                </div>
-
-                {/* Download Button */}
-                <div className="mt-6 flex justify-end">
                   <button
-                    onClick={() => generatePayslipPDF(payroll)}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-lg flex items-center gap-2 hover:bg-blue-700 transition-colors"
+                    onClick={() => {
+                      setSelectedPayroll(payroll);
+                      setShowPreview(true);
+                    }}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg flex items-center gap-2 hover:bg-blue-700 transition-colors"
                   >
                     <Download className="w-4 h-4" />
-                    Download PDF
+                    View Payslip
                   </button>
+                </div>
+                <div className="text-right text-lg font-bold text-secondary-900">
+                  Net Salary: MVR {payroll.netSalary.toLocaleString()}
                 </div>
               </CardContent>
             </Card>
@@ -483,6 +380,40 @@ export const StaffPayslip = () => {
             <p className="text-secondary-600">No payslip found for {months[selectedMonth - 1]} {selectedYear}</p>
           </CardContent>
         </Card>
+      )}
+
+      {/* Print Preview Modal */}
+      {showPreview && selectedPayroll && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-auto">
+            <div className="sticky top-0 bg-white border-b p-4 flex items-center justify-between z-10">
+              <h2 className="text-lg font-bold">Payslip Preview</h2>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Print
+                </button>
+                <button
+                  onClick={() => generatePayslipPDF(selectedPayroll)}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  Download PDF
+                </button>
+                <button
+                  onClick={() => setShowPreview(false)}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="p-4">
+              <Payslip data={convertToPayslipData(selectedPayroll)} showPrintButton={false} />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -49,7 +49,10 @@ export const Leave = () => {
 
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected' | 'tickets' | 'annual_plan' | 'dashboard'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected' | 'tickets' | 'annual_plan' | 'dashboard'>(() => {
+    // Default to 'approved' for employees, 'dashboard' for admins
+    return can(PERMISSIONS.LEAVE_APPROVE) ? 'dashboard' : 'approved';
+  });
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<LeaveType | 'all'>('all');
   const [listEmployeeSearch, setListEmployeeSearch] = useState('');
   const [employeeSearch, setEmployeeSearch] = useState('');
@@ -1879,16 +1882,18 @@ export const Leave = () => {
         <CardContent className="p-4">
           <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
             <div className="flex gap-2">
-              <button
-                onClick={() => setActiveTab('dashboard')}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  activeTab === 'dashboard'
-                    ? 'bg-indigo-100 text-indigo-800'
-                    : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
-                }`}
-              >
-                Dashboard
-              </button>
+              {can(PERMISSIONS.LEAVE_APPROVE) && (
+                <button
+                  onClick={() => setActiveTab('dashboard')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    activeTab === 'dashboard'
+                      ? 'bg-indigo-100 text-indigo-800'
+                      : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
+                  }`}
+                >
+                  Dashboard
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab('pending')}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
@@ -1931,16 +1936,18 @@ export const Leave = () => {
                   Tickets ({ticketRequests.length})
                 </button>
               )}
-              <button
-                onClick={() => setActiveTab('annual_plan')}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  activeTab === 'annual_plan'
-                    ? 'bg-purple-100 text-purple-800'
-                    : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
-                }`}
-              >
-                Annual Leave Plan
-              </button>
+              {can(PERMISSIONS.LEAVE_APPROVE) && (
+                <button
+                  onClick={() => setActiveTab('annual_plan')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    activeTab === 'annual_plan'
+                      ? 'bg-purple-100 text-purple-800'
+                      : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
+                  }`}
+                >
+                  Annual Leave Plan
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">

@@ -1,0 +1,270 @@
+/* MAIN PAGE */
+* {
+  box-sizing: border-box;
+}
+
+.payslip-page {
+  width: 100%;
+  padding: 20px;
+  background: #eeeeee;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #000;
+}
+
+.print-toolbar {
+  width: 100%;
+  text-align: center;
+  margin-bottom: 15px;
+}
+
+.print-toolbar button {
+  background: #111;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 10px 25px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.payslip {
+  width: 198mm;
+  min-height: 135mm;
+  margin: auto;
+  padding: 2mm 0;
+  background: white;
+  font-size: 9px;
+  line-height: 1.15;
+}
+
+/* COMPANY HEADER */
+.company-header {
+  background: #000;
+  color: white;
+  height: 8mm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 11px;
+  text-align: center;
+}
+
+.payslip-title {
+  background: #c9c9c9;
+  height: 7mm;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: bold;
+  font-size: 10px;
+}
+
+/* TABLE COMMON */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+td,
+th {
+  border: 1px solid #d1d1d1;
+  padding: 2px 5px;
+  height: 5mm;
+  vertical-align: middle;
+}
+
+.field-label {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.amount {
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* EMPLOYEE DETAILS */
+.employee-table {
+  margin-top: 7mm;
+  margin-bottom: 0;
+}
+
+.employee-table td:nth-child(1) {
+  width: 24%;
+}
+
+.employee-table td:nth-child(2) {
+  width: 27%;
+}
+
+.employee-table td:nth-child(3) {
+  width: 25%;
+}
+
+.employee-table td:nth-child(4) {
+  width: 24%;
+}
+
+.employee-value {
+  font-weight: 500;
+}
+
+.right-value {
+  text-align: right;
+}
+
+/* PAYMENT AND DEDUCTION COLUMNS */
+.salary-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  width: 100%;
+  margin-top: 0;
+}
+
+.salary-table {
+  width: 100%;
+}
+
+.salary-table th {
+  background: #c9c9c9;
+  text-align: left;
+  font-weight: bold;
+  font-size: 9px;
+  height: 6mm;
+}
+
+.salary-table td {
+  height: 5mm;
+}
+
+.salary-table td:first-child {
+  width: 70%;
+}
+
+.salary-table td:last-child {
+  width: 30%;
+}
+
+.total-row td {
+  font-weight: bold;
+  border-top: 1px solid #777;
+  height: 6mm;
+}
+
+.total-row td:last-child {
+  text-decoration: underline;
+  text-decoration-style: double;
+  text-underline-offset: 2px;
+}
+
+.net-row td {
+  background: #eeeeee;
+  font-weight: bold;
+  height: 6mm;
+  border-top: 1px solid #777;
+}
+
+.net-row .amount {
+  text-decoration: underline;
+  text-decoration-style: double;
+  text-underline-offset: 2px;
+}
+
+/* FOOTER */
+.footer-table {
+  margin-top: 2mm;
+}
+
+.footer-table td {
+  height: 6mm;
+}
+
+.footer-table td:nth-child(1) {
+  width: 24%;
+}
+
+.footer-table td:nth-child(2) {
+  width: 26%;
+}
+
+.footer-table td:nth-child(3) {
+  width: 24%;
+}
+
+.footer-table td:nth-child(4) {
+  width: 26%;
+}
+
+.account-number {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.bank-name {
+  text-align: right;
+  font-weight: 500;
+}
+
+.signature-row td {
+  height: 10mm;
+  vertical-align: bottom;
+}
+
+.remarks-label {
+  font-weight: bold;
+}
+
+.bottom-line {
+  border-bottom: 1px dotted #777;
+  margin-top: 2mm;
+  height: 2mm;
+}
+
+/* A5 LANDSCAPE PRINT */
+@page {
+  size: A5 landscape;
+  margin: 5mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 100%;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .payslip-page {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+
+  .print-toolbar {
+    display: none !important;
+  }
+
+  .payslip {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    font-size: 9px;
+  }
+
+  table {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
