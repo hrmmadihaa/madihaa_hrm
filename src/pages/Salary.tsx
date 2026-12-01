@@ -40,6 +40,25 @@ interface SalaryIncrement {
   status: 'Pending' | 'Approved' | 'Rejected';
   createdAt: Date;
   updatedAt?: Date;
+  // Detailed field changes
+  previousValues?: {
+    basicSalary: number;
+    otAllowances: number;
+    otherAllowances: number;
+    attendanceAllowance: number;
+    livingAllowance: number;
+    foodAllowance: number;
+    pension: number;
+  };
+  newValues?: {
+    basicSalary: number;
+    otAllowances: number;
+    otherAllowances: number;
+    attendanceAllowance: number;
+    livingAllowance: number;
+    foodAllowance: number;
+    pension: number;
+  };
 }
 
 interface LeaveSalaryRequest {
@@ -295,8 +314,11 @@ export const Salary: React.FC = () => {
     const newTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
                     incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
 
+    // Get current salary record for previous values
+    const currentSalaryRecord = salaryRecords.find(r => r.employeeId === incrementForm.employeeId);
+
     try {
-      // Create salary increment record
+      // Create salary increment record with detailed field changes
       const newIncrement: Omit<SalaryIncrement, 'id'> = {
         employeeId: incrementForm.employeeId,
         employeeName: incrementForm.employeeName,
@@ -309,6 +331,25 @@ export const Salary: React.FC = () => {
         status: isSuperAdmin() ? 'Approved' : 'Pending',
         approvedBy: isSuperAdmin() ? user?.displayName || user?.email : undefined,
         createdAt: new Date(),
+        // Save detailed field changes
+        previousValues: {
+          basicSalary: currentSalaryRecord?.basicSalary || 0,
+          otAllowances: currentSalaryRecord?.otAllowances || 0,
+          otherAllowances: currentSalaryRecord?.otherAllowances || 0,
+          attendanceAllowance: currentSalaryRecord?.attendanceAllowance || 0,
+          livingAllowance: currentSalaryRecord?.livingAllowance || 0,
+          foodAllowance: currentSalaryRecord?.foodAllowance || 0,
+          pension: currentSalaryRecord?.pension || 0,
+        },
+        newValues: {
+          basicSalary: incrementForm.basicSalary,
+          otAllowances: incrementForm.otAllowances,
+          otherAllowances: incrementForm.otherAllowances,
+          attendanceAllowance: incrementForm.attendanceAllowance,
+          livingAllowance: incrementForm.livingAllowance,
+          foodAllowance: incrementForm.foodAllowance,
+          pension: incrementForm.pension,
+        },
       };
 
       await addDoc(collection(db, 'salary_increments'), newIncrement);
@@ -716,6 +757,7 @@ export const Salary: React.FC = () => {
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Previous Salary</th>
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">New Salary</th>
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Increment</th>
+                      <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Changes</th>
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Reason</th>
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
@@ -724,7 +766,33 @@ export const Salary: React.FC = () => {
                   <tbody className="bg-white divide-y divide-gray-200">
                     {group.increments
                       .sort((a, b) => new Date(a.effectiveDate).getTime() - new Date(b.effectiveDate).getTime())
-                      .map((increment) => (
+                      .map((increment) => {
+                        // Calculate field changes
+                        const fieldChanges: string[] = [];
+                        if (increment.previousValues && increment.newValues) {
+                          if (increment.newValues.basicSalary !== increment.previousValues.basicSalary) {
+                            fieldChanges.push(`Basic: ${increment.previousValues.basicSalary} → ${increment.newValues.basicSalary}`);
+                          }
+                          if (increment.newValues.otAllowances !== increment.previousValues.otAllowances) {
+                            fieldChanges.push(`OT: ${increment.previousValues.otAllowances} → ${increment.newValues.otAllowances}`);
+                          }
+                          if (increment.newValues.otherAllowances !== increment.previousValues.otherAllowances) {
+                            fieldChanges.push(`Other: ${increment.previousValues.otherAllowances} → ${increment.newValues.otherAllowances}`);
+                          }
+                          if (increment.newValues.attendanceAllowance !== increment.previousValues.attendanceAllowance) {
+                            fieldChanges.push(`Attendance: ${increment.previousValues.attendanceAllowance} → ${increment.newValues.attendanceAllowance}`);
+                          }
+                          if (increment.newValues.livingAllowance !== increment.previousValues.livingAllowance) {
+                            fieldChanges.push(`Living: ${increment.previousValues.livingAllowance} → ${increment.newValues.livingAllowance}`);
+                          }
+                          if (increment.newValues.foodAllowance !== increment.previousValues.foodAllowance) {
+                            fieldChanges.push(`Food: ${increment.previousValues.foodAllowance} → ${increment.newValues.foodAllowance}`);
+                          }
+                          if (increment.newValues.pension !== increment.previousValues.pension) {
+                            fieldChanges.push(`Pension: ${increment.previousValues.pension} → ${increment.newValues.pension}`);
+                          }
+                        }
+                        return (
                       <tr key={increment.id}>
                         <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-500">
                           {formatDate(new Date(increment.effectiveDate))}
@@ -739,6 +807,20 @@ export const Salary: React.FC = () => {
                           <span className="text-green-600">
                             +MVR {increment.incrementAmount.toLocaleString()} ({increment.incrementPercentage.toFixed(1)}%)
                           </span>
+                        </td>
+                        <td className="px-6 py-3 text-sm text-gray-500 max-w-xs">
+                          {fieldChanges.length > 0 ? (
+                            <div className="text-xs space-y-1">
+                              {fieldChanges.slice(0, 3).map((change, idx) => (
+                                <div key={idx} className="text-blue-600">{change}</div>
+                              ))}
+                              {fieldChanges.length > 3 && (
+                                <div className="text-gray-400">+{fieldChanges.length - 3} more changes</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">No details available</span>
+                          )}
                         </td>
                         <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-500">
                           {increment.reason}
@@ -764,7 +846,8 @@ export const Salary: React.FC = () => {
                           )}
                         </td>
                       </tr>
-                    ))}
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
