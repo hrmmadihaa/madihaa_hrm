@@ -109,6 +109,7 @@ export const Salary: React.FC = () => {
   const [selectedApprover, setSelectedApprover] = useState('chairman');
   const [historyEmployeeId, setHistoryEmployeeId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [incrementEmployeeSearch, setIncrementEmployeeSearch] = useState('');
   const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
   const [showSortOrderModal, setShowSortOrderModal] = useState(false);
   const [sortOrderSearchTerm, setSortOrderSearchTerm] = useState('');
@@ -309,13 +310,20 @@ export const Salary: React.FC = () => {
   const handleSubmitIncrement = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const oldTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
-                    incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
-    const newTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
-                    incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
-
     // Get current salary record for previous values
     const currentSalaryRecord = salaryRecords.find(r => r.employeeId === incrementForm.employeeId);
+
+    // Calculate old total from actual previous salary record
+    const oldTotal = (currentSalaryRecord?.basicSalary || 0) +
+                    (currentSalaryRecord?.otAllowances || 0) +
+                    (currentSalaryRecord?.otherAllowances || 0) +
+                    (currentSalaryRecord?.attendanceAllowance || 0) +
+                    (currentSalaryRecord?.livingAllowance || 0) +
+                    (currentSalaryRecord?.foodAllowance || 0);
+
+    // Calculate new total from form values
+    const newTotal = incrementForm.basicSalary + incrementForm.otAllowances + incrementForm.otherAllowances +
+                    incrementForm.attendanceAllowance + incrementForm.livingAllowance + incrementForm.foodAllowance;
 
     try {
       // Create salary increment record with detailed field changes
@@ -1081,6 +1089,13 @@ export const Salary: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Select Employee</label>
+                  <input
+                    type="text"
+                    placeholder="Search employee..."
+                    value={incrementEmployeeSearch}
+                    onChange={(e) => setIncrementEmployeeSearch(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 mb-2"
+                  />
                   <select
                     required
                     value={incrementForm.employeeId}
@@ -1105,7 +1120,12 @@ export const Salary: React.FC = () => {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select an employee...</option>
-                    {employees.map((employee) => (
+                    {employees
+                      .filter(emp => 
+                        emp.fullName?.toLowerCase().includes(incrementEmployeeSearch.toLowerCase()) ||
+                        emp.employeeId?.toLowerCase().includes(incrementEmployeeSearch.toLowerCase())
+                      )
+                      .map((employee) => (
                       <option key={employee.id} value={employee.id}>
                         {employee.fullName} - {employee.employeeId}
                       </option>
