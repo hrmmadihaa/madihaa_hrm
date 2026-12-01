@@ -82,8 +82,11 @@ export const Overtime = () => {
         // Filter biometric data by selected payroll cycle
         const payrollCycle = getPayrollCycleDates(selectedMonth, selectedYear);
         const filteredBioData = bioData.filter((r: any) => {
-          const recordDate = new Date(r.date);
-          return recordDate >= payrollCycle.start && recordDate <= payrollCycle.end;
+          const recordDate = r.date instanceof Date ? r.date : new Date(r.date);
+          const recordDateStr = recordDate.toISOString().split('T')[0];
+          const startDateStr = payrollCycle.start.toISOString().split('T')[0];
+          const endDateStr = payrollCycle.end.toISOString().split('T')[0];
+          return recordDateStr >= startDateStr && recordDateStr <= endDateStr;
         });
 
         console.log('After payroll cycle filter:', filteredBioData.length);
@@ -146,16 +149,16 @@ export const Overtime = () => {
     }
   }, [selectedMonth, selectedYear, activeTab]);
 
-  // Calculate payroll cycle dates (26th of previous month to 25th of current month)
+  // Calculate payroll cycle dates (26th of selected month to 25th of next month)
   const getPayrollCycleDates = (month?: number, year?: number) => {
     const targetMonth = month !== undefined ? month : new Date().getMonth();
     const targetYear = year !== undefined ? year : new Date().getFullYear();
 
-    // Previous month 26th - use UTC to avoid timezone issues
-    const cycleStart = new Date(Date.UTC(targetYear, targetMonth - 1, 26, 0, 0, 0, 0));
+    // Selected month 26th - use UTC to avoid timezone issues
+    const cycleStart = new Date(Date.UTC(targetYear, targetMonth, 26, 0, 0, 0, 0));
 
-    // Current month 25th - use UTC to avoid timezone issues
-    const cycleEnd = new Date(Date.UTC(targetYear, targetMonth, 25, 23, 59, 59, 999));
+    // Next month 25th - use UTC to avoid timezone issues
+    const cycleEnd = new Date(Date.UTC(targetYear, targetMonth + 1, 25, 23, 59, 59, 999));
 
     console.log('Payroll cycle:', cycleStart.toISOString().split('T')[0], 'to', cycleEnd.toISOString().split('T')[0]);
 

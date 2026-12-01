@@ -30,6 +30,13 @@ export const logActivity = async (
       return;
     }
 
+    // Skip logging for salary and disciplinary entities
+    if (entity === 'salary' || entity === 'salary_increment' ||
+        entity === 'disciplinary_action' || entity === 'position_change_letter' ||
+        entity === 'promotion_letter') {
+      return;
+    }
+
     await addDoc(collection(db, 'activity_logs'), {
       userId: user.uid,
       userEmail: user.email || 'unknown',

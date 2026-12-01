@@ -1471,7 +1471,7 @@ export const Salary: React.FC = () => {
                 </div>
 
                 <div className="mb-4">
-                  <p className="font-semibold mb-2">Subject: Salary Increment Notification</p>
+                  <p className="font-semibold mb-2">Subject: Salary Increment Letter</p>
                 </div>
 
                 <div className="space-y-2 text-sm">

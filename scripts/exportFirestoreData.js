@@ -17,16 +17,16 @@ const storage = admin.storage();
 
 // Collections to export (add or remove as needed)
 const COLLECTIONS_TO_EXPORT = [
-  'employees',
-  'leave_requests',
-  'attendance_records',
-  'salary_records',
-  'jobDescriptions',
-  'medical_requisitions',
-  'activity_logs',
-  'friday_schedules',
-  'disciplinary_actions',
-  'bonus_records'
+  'assets',
+  'coldRooms',
+  'companies',
+  'fuel_requests',
+  'notifications',
+  'projects',
+  'settings',
+  'temperatureLogs',
+  'users',
+  'work_orders'
 ];
 
 /**
@@ -252,6 +252,27 @@ async function exportStorageAssets() {
   }
 }
 
+/**
+ * List all collections in the database
+ */
+async function listAllCollections() {
+  console.log('Listing all collections...\n');
+  
+  try {
+    const collections = await db.listCollections();
+    console.log(`Found ${collections.length} collections:\n`);
+    
+    collections.forEach(collection => {
+      console.log(`- ${collection.id}`);
+    });
+    
+    return collections.map(c => c.id);
+  } catch (error) {
+    console.error('Error listing collections:', error.message);
+    return [];
+  }
+}
+
 // Command line interface
 const args = process.argv.slice(2);
 const command = args[0];
@@ -273,6 +294,9 @@ async function main() {
       case 'storage':
         await exportStorageAssets();
         break;
+      case 'list':
+        await listAllCollections();
+        break;
       case 'collection':
         if (!collectionName) {
           console.error('Please provide a collection name');
@@ -287,6 +311,7 @@ async function main() {
         console.log('  node exportFirestoreData.js csv           - Export all collections to CSV');
         console.log('  node exportFirestoreData.js all           - Export all collections to both JSON and CSV');
         console.log('  node exportFirestoreData.js storage       - Export all Firebase Storage assets');
+        console.log('  node exportFirestoreData.js list          - List all collections in database');
         console.log('  node exportFirestoreData.js collection <name> [json|csv] - Export specific collection');
         console.log('\nAvailable collections:', COLLECTIONS_TO_EXPORT.join(', '));
     }

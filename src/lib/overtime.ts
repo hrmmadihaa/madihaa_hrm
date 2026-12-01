@@ -18,6 +18,23 @@ import type { OvertimeRequest } from '../types';
 const OVERTIME_COLLECTION = 'overtime_requests';
 const BIOMETRIC_COLLECTION = 'biometric_overtime';
 
+// Helper function to handle both Firestore Timestamps and regular Date objects
+const formatDate = (date: any): string => {
+  if (!date) return 'undefined';
+  if (typeof date === 'string') return date;
+  if (date instanceof Date) return date.toISOString();
+  if (date?.toDate) return date.toDate().toISOString();
+  return String(date);
+};
+
+const toDate = (date: any): Date => {
+  if (!date) return new Date();
+  if (typeof date === 'string') return new Date(date);
+  if (date instanceof Date) return date;
+  if (date?.toDate) return date.toDate();
+  return new Date();
+};
+
 // Overtime functions
 export const getOvertimeRequests = async (employeeId?: string) => {
   try {
@@ -38,7 +55,7 @@ export const getOvertimeRequests = async (employeeId?: string) => {
     querySnapshot.docs.forEach(doc => {
       console.log('Document ID:', doc.id);
       console.log('Document employeeId:', doc.data().employeeId);
-      console.log('Document date:', doc.data().date?.toDate());
+      console.log('Document date:', toDate(doc.data().date));
       console.log('Document hours:', doc.data().hours);
     });
     
@@ -46,15 +63,15 @@ export const getOvertimeRequests = async (employeeId?: string) => {
     return querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data(),
-      date: doc.data().date.toDate(),
-      requestedDate: doc.data().requestedDate.toDate(),
+      date: toDate(doc.data().date),
+      requestedDate: toDate(doc.data().requestedDate),
       requestType: doc.data().requestType || 'planned',
       requiresDivisionHeadApproval: doc.data().requiresDivisionHeadApproval || false,
       preApproved: doc.data().preApproved || false,
       biometricVarianceMinutes: doc.data().biometricVarianceMinutes || 0,
       approvals: doc.data().approvals?.map((approval: any) => ({
         ...approval,
-        actionDate: approval.actionDate?.toDate()
+        actionDate: toDate(approval.actionDate)
       }))
     })) as OvertimeRequest[];
   } catch (error) {
@@ -77,15 +94,15 @@ export const getOvertimeRequestById = async (id: string) => {
       return {
         id: docSnap.id,
         ...data,
-        date: data.date.toDate(),
-        requestedDate: data.requestedDate.toDate(),
+        date: toDate(data.date),
+        requestedDate: toDate(data.requestedDate),
         requestType: data.requestType || 'planned',
         requiresDivisionHeadApproval: data.requiresDivisionHeadApproval || false,
         preApproved: data.preApproved || false,
         biometricVarianceMinutes: data.biometricVarianceMinutes || 0,
         approvals: data.approvals?.map((approval: any) => ({
           ...approval,
-          actionDate: approval.actionDate?.toDate()
+          actionDate: toDate(approval.actionDate)
         }))
       } as OvertimeRequest;
     }
@@ -493,7 +510,7 @@ export const getBiometricData = async () => {
         employeeId: data.employeeId,
         empId: data.empId,
         name: data.name,
-        date: data.date?.toDate() || new Date(),
+        date: toDate(data.date),
         finishTime: data.finishTime,
         overtimeHours: data.overtimeHours,
         workLocation: data.workLocation,
@@ -560,8 +577,8 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
 
     querySnapshot.forEach(doc => {
       const data = doc.data();
-      const checkOutTime = data.checkOutTime?.toDate();
-      const checkInTime = data.checkInTime?.toDate();
+      const checkOutTime = toDate(data.checkOutTime);
+      const checkInTime = toDate(data.checkInTime);
 
       // Calculate overtime from 19:00 local time (Maldives UTC+5) to finish time
       // 19:00 local = 14:00 UTC
@@ -578,7 +595,7 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
 
         console.log(`=== OVERTIME CALCULATION DEBUG ===`);
         console.log(`Employee ID: ${data.employeeId}`);
-        console.log(`Attendance Date (UTC): ${data.date?.toDate()?.toISOString()}`);
+        console.log(`Attendance Date (UTC): ${toDate(data.date).toISOString()}`);
         console.log(`CheckIn (UTC): ${checkInTime?.toISOString()}`);
         console.log(`CheckIn (Local): ${checkInTime?.toLocaleString('en-GB', { timeZone: 'Indian/Maldives' })}`);
         console.log(`CheckOut (UTC): ${checkOutTimeUTC.toISOString()}`);
@@ -646,7 +663,7 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
         }
         console.log(`=== END DEBUG ===`);
       } else {
-        console.log(`No check-out time for employee ${data.employeeId} on ${data.date?.toDate()?.toISOString()}`);
+        console.log(`No check-out time for employee ${data.employeeId} on ${formatDate(data.date)}`);
       }
 
       // Include all attendance records, not just those with overtime
@@ -654,7 +671,7 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
         id: doc.id,
         employeeId: data.employeeId,
         employeeName: data.employeeName || '',
-        date: data.date?.toDate() || new Date(),
+        date: toDate(data.date),
         checkInTime: checkInTime,
         checkOutTime: checkOutTime,
         finishTime: checkOutTime ? checkOutTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Pending',
