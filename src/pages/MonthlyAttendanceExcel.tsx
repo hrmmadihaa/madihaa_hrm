@@ -324,8 +324,11 @@ export default function MonthlyAttendanceExcel() {
       while (current <= end) {
         const dateStr = `${current.getFullYear()}-${pad(current.getMonth() + 1)}-${pad(current.getDate())}`;
 
-        // Try to match by userId first, then by document id
-        const employee = employees.find(e => e.userId === request.employeeId || e.id === request.employeeId);
+        // Try to match by userId or document id
+        const employee = employees.find(e =>
+          e.userId === request.employeeId ||
+          e.id === request.employeeId
+        );
         if (employee) {
           const key = `${employee.userId}_${dateStr}`;
 
@@ -333,6 +336,8 @@ export default function MonthlyAttendanceExcel() {
             map.set(key, []);
           }
           map.get(key)!.push(request);
+        } else {
+          console.log('Employee not found for leave request:', request.employeeId);
         }
 
         current.setDate(current.getDate() + 1);
