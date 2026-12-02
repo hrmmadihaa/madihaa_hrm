@@ -359,6 +359,7 @@ export default function MonthlyAttendanceExcel() {
       'sick': 'SICK',
       'special': 'SP',
       'no pay': 'NL',
+      'unpaid': 'NL',
       'off day': 'OFF',
       'off_day': 'OFF',
     };
