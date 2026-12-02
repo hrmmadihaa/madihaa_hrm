@@ -161,43 +161,69 @@ export const Salary: React.FC = () => {
     try {
       setLoading(true);
 
-      // Load employees
-      const employeesData = await getEmployees();
-      setEmployees(employeesData);
+      // Only load employees if user has permission (HR Manager or Super Admin)
+      // Supervisors don't need employees loaded here - the leave salary form handles its own employee loading
+      if (isHRManager() || isSuperAdmin()) {
+        try {
+          const employeesData = await getEmployees();
+          setEmployees(employeesData);
+        } catch (error) {
+          console.error('Error loading employees:', error);
+          setEmployees([]);
+        }
+      }
 
-      // Load salary records
-      const salaryQuery = query(collection(db, 'salary_records'), orderBy('createdAt', 'desc'));
-      const salarySnapshot = await getDocs(salaryQuery);
-      const salaryData = salarySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        effectiveDate: doc.data().effectiveDate?.toDate() || new Date(),
-        createdAt: doc.data().createdAt?.toDate() || new Date(),
-      })) as SalaryRecord[];
-      setSalaryRecords(salaryData);
+      // Only load salary records if user has permission (HR Manager or Super Admin)
+      if (isHRManager() || isSuperAdmin()) {
+        try {
+          const salaryQuery = query(collection(db, 'salary_records'), orderBy('createdAt', 'desc'));
+          const salarySnapshot = await getDocs(salaryQuery);
+          const salaryData = salarySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            effectiveDate: doc.data().effectiveDate?.toDate() || new Date(),
+            createdAt: doc.data().createdAt?.toDate() || new Date(),
+          })) as SalaryRecord[];
+          setSalaryRecords(salaryData);
+        } catch (error) {
+          console.error('Error loading salary records:', error);
+        }
+      }
 
-      // Load salary increments
-      const incrementQuery = query(collection(db, 'salary_increments'), orderBy('createdAt', 'desc'));
-      const incrementSnapshot = await getDocs(incrementQuery);
-      const incrementData = incrementSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        effectiveDate: doc.data().effectiveDate?.toDate() || new Date(),
-        createdAt: doc.data().createdAt?.toDate() || new Date(),
-      })) as SalaryIncrement[];
-      setSalaryIncrements(incrementData);
+      // Only load salary increments if user has permission (HR Manager or Super Admin)
+      if (isHRManager() || isSuperAdmin()) {
+        try {
+          const incrementQuery = query(collection(db, 'salary_increments'), orderBy('createdAt', 'desc'));
+          const incrementSnapshot = await getDocs(incrementQuery);
+          const incrementData = incrementSnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            effectiveDate: doc.data().effectiveDate?.toDate() || new Date(),
+            createdAt: doc.data().createdAt?.toDate() || new Date(),
+          })) as SalaryIncrement[];
+          setSalaryIncrements(incrementData);
+        } catch (error) {
+          console.error('Error loading salary increments:', error);
+        }
+      }
 
-      // Load leave salary requests
-      const leaveSalaryQuery = query(collection(db, 'leave_salary_requests'), orderBy('createdAt', 'desc'));
-      const leaveSalarySnapshot = await getDocs(leaveSalaryQuery);
-      console.log('Leave salary snapshot size:', leaveSalarySnapshot.size);
-      const leaveSalaryData = leaveSalarySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        createdAt: doc.data().createdAt?.toDate() || new Date(),
-      })) as LeaveSalaryRequest[];
-      console.log('Leave salary data loaded:', leaveSalaryData);
-      setLeaveSalaryRequests(leaveSalaryData);
+      // Load leave salary requests (accessible to HR Manager and Super Admin only)
+      if (isHRManager() || isSuperAdmin()) {
+        try {
+          const leaveSalaryQuery = query(collection(db, 'leave_salary_requests'), orderBy('createdAt', 'desc'));
+          const leaveSalarySnapshot = await getDocs(leaveSalaryQuery);
+          console.log('Leave salary snapshot size:', leaveSalarySnapshot.size);
+          const leaveSalaryData = leaveSalarySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            createdAt: doc.data().createdAt?.toDate() || new Date(),
+          })) as LeaveSalaryRequest[];
+          console.log('Leave salary data loaded:', leaveSalaryData);
+          setLeaveSalaryRequests(leaveSalaryData);
+        } catch (error) {
+          console.error('Error loading leave salary requests:', error);
+        }
+      }
     } catch (error) {
       console.error('Error loading salary data:', error);
     } finally {
@@ -619,36 +645,42 @@ export const Salary: React.FC = () => {
 
         {/* Tabs */}
         <div className="flex gap-2 mt-4 border-b border-gray-200">
-          <button
-            onClick={() => setActiveTab('salaries')}
-            className={`px-4 py-2 font-medium border-b-2 transition-colors ${
-              activeTab === 'salaries'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Current Salaries
-          </button>
-          <button
-            onClick={() => setActiveTab('increments')}
-            className={`px-4 py-2 font-medium border-b-2 transition-colors ${
-              activeTab === 'increments'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Increment History
-          </button>
-          <button
-            onClick={() => setActiveTab('leave_salary')}
-            className={`px-4 py-2 font-medium border-b-2 transition-colors ${
-              activeTab === 'leave_salary'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Leave Salary Requests
-          </button>
+          {(isHRManager() || isSuperAdmin()) && (
+            <button
+              onClick={() => setActiveTab('salaries')}
+              className={`px-4 py-2 font-medium border-b-2 transition-colors ${
+                activeTab === 'salaries'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Current Salaries
+            </button>
+          )}
+          {(isHRManager() || isSuperAdmin()) && (
+            <button
+              onClick={() => setActiveTab('increments')}
+              className={`px-4 py-2 font-medium border-b-2 transition-colors ${
+                activeTab === 'increments'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Increment History
+            </button>
+          )}
+          {(isHRManager() || isSuperAdmin()) && (
+            <button
+              onClick={() => setActiveTab('leave_salary')}
+              className={`px-4 py-2 font-medium border-b-2 transition-colors ${
+                activeTab === 'leave_salary'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Leave Salary Requests
+            </button>
+          )}
         </div>
       </div>
 

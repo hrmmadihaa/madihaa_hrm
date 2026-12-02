@@ -96,6 +96,12 @@ export const PERMISSIONS = {
   DISCIPLINARY_CREATE: 'disciplinary.create',
   DISCIPLINARY_EDIT: 'disciplinary.edit',
   DISCIPLINARY_DELETE: 'disciplinary.delete',
+
+  // Leave Salary
+  LEAVE_SALARY_VIEW: 'leave_salary.view',
+  LEAVE_SALARY_REQUEST: 'leave_salary.request',
+  LEAVE_SALARY_APPROVE: 'leave_salary.approve',
+  LEAVE_SALARY_DELETE: 'leave_salary.delete',
 } as const;
 
 // Role-based permissions configuration
@@ -304,7 +310,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   
   supervisor: [
-    // Employee Management - View and create
+    // Employee Management - View and create (needed for leave salary requests)
     PERMISSIONS.EMPLOYEES_VIEW,
     PERMISSIONS.EMPLOYEES_CREATE,
 
@@ -315,6 +321,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.LEAVE_VIEW,
     PERMISSIONS.LEAVE_VIEW_ALL,
     PERMISSIONS.LEAVE_REQUEST,
+
+    // Leave Salary - View and request
+    PERMISSIONS.LEAVE_SALARY_VIEW,
+    PERMISSIONS.LEAVE_SALARY_REQUEST,
 
     // Overtime - View team, approve team requests
     PERMISSIONS.OVERTIME_VIEW,

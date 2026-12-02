@@ -22,6 +22,9 @@ import MedicalLeaveSlip from '../components/MedicalLeaveSlip';
 import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
 import { uploadFile } from '../lib/cloudinary';
+import LeaveSalaryRelease from '../components/LeaveSalaryReleasingRequest';
+import { collection, getDocs, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const Leave = () => {
   const { user } = useAuth();
@@ -49,7 +52,7 @@ export const Leave = () => {
 
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected' | 'tickets' | 'annual_plan' | 'dashboard'>(() => {
+  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected' | 'tickets' | 'annual_plan' | 'dashboard' | 'leave_salary'>(() => {
     // Default to 'approved' for employees, 'dashboard' for admins
     return can(PERMISSIONS.LEAVE_APPROVE) ? 'dashboard' : 'approved';
   });
@@ -110,6 +113,25 @@ export const Leave = () => {
   const [dashboardFilter, setDashboardFilter] = useState<'all' | '5' | '10' | '15' | 'upcoming'>('all');
   const [editModal, setEditModal] = useState<{ show: boolean; request: LeaveRequest | null }>({ show: false, request: null });
 
+  // Leave Salary state
+  const [leaveSalaryRequests, setLeaveSalaryRequests] = useState<any[]>([]);
+  const [showLeaveSalaryForm, setShowLeaveSalaryForm] = useState(false);
+  const [selectedLeaveSalaryRequest, setSelectedLeaveSalaryRequest] = useState<any | null>(null);
+
+  const handleDeleteLeaveSalaryRequest = async (requestId: string) => {
+    if (!confirm('Are you sure you want to delete this leave salary request?')) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'leave_salary_requests', requestId));
+      setLeaveSalaryRequests(prev => prev.filter(req => req.id !== requestId));
+      alert('Leave salary request deleted successfully');
+    } catch (error) {
+      console.error('Error deleting leave salary request:', error);
+      alert('Failed to delete request');
+    }
+  };
+
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
@@ -123,6 +145,22 @@ export const Leave = () => {
       setEmployees(empData);
       setTicketRequests(tickets);
       setWorkLocations(locations);
+
+      // Load leave salary requests if user has permission
+      if (can(PERMISSIONS.LEAVE_SALARY_VIEW)) {
+        try {
+          const leaveSalaryQuery = query(collection(db, 'leave_salary_requests'), orderBy('createdAt', 'desc'));
+          const leaveSalarySnapshot = await getDocs(leaveSalaryQuery);
+          const leaveSalaryData = leaveSalarySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            createdAt: doc.data().createdAt?.toDate() || new Date(),
+          }));
+          setLeaveSalaryRequests(leaveSalaryData);
+        } catch (error) {
+          console.error('Error loading leave salary requests:', error);
+        }
+      }
     } catch (error) {
       console.error('Error loading leave data:', error);
     } finally {
@@ -1948,6 +1986,18 @@ export const Leave = () => {
                   Annual Leave Plan
                 </button>
               )}
+              {can(PERMISSIONS.LEAVE_SALARY_VIEW) && (
+                <button
+                  onClick={() => setActiveTab('leave_salary')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    activeTab === 'leave_salary'
+                      ? 'bg-orange-100 text-orange-800'
+                      : 'bg-secondary-100 text-secondary-700 hover:bg-secondary-200'
+                  }`}
+                >
+                  Leave Salary
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -3153,6 +3203,115 @@ export const Leave = () => {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* Leave Salary Section */}
+      {activeTab === 'leave_salary' && (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-secondary-900">Leave Salary Requests</h2>
+                <p className="text-sm text-secondary-600 mt-1">
+                  Manage leave salary releasing requests and advances
+                </p>
+              </div>
+              {can(PERMISSIONS.LEAVE_SALARY_REQUEST) && (
+                <Button onClick={() => { setShowLeaveSalaryForm(true); setSelectedLeaveSalaryRequest(null); }}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Request
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-secondary-200">
+                <thead className="bg-secondary-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Request No</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Employee</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Type</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Date Range</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Days</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-secondary-200">
+                  {leaveSalaryRequests.map((request) => (
+                    <tr key={request.id}>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">{request.requestNo}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">{request.employeeName}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                        {request.requestType === 'upon_return' ? 'Upon Return' : 'Advance'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                        {request.startDate && request.returnedDate
+                          ? `${formatDate(new Date(request.startDate))} - ${formatDate(new Date(request.returnedDate))}`
+                          : request.selectedMonths?.join(', ') || '-'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">{request.noOfDays || '-'}</td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                          request.status === 'approved' ? 'bg-green-100 text-green-800' :
+                          request.status === 'paid' ? 'bg-blue-100 text-blue-800' :
+                          request.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                          'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {request.status.replace(/_/g, ' ').toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => { setSelectedLeaveSalaryRequest(request); setShowLeaveSalaryForm(true); }}
+                          >
+                            View
+                          </Button>
+                          {can(PERMISSIONS.LEAVE_SALARY_DELETE) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleDeleteLeaveSalaryRequest(request.id)}
+                              className="text-red-600 hover:text-red-700"
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {leaveSalaryRequests.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-6 py-4 text-center text-sm text-secondary-500">
+                        No leave salary requests found
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Leave Salary Form Modal */}
+      {showLeaveSalaryForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4 p-4 border-b no-print">
+              <h2 className="text-xl font-bold">
+                {selectedLeaveSalaryRequest ? 'View/Print Leave Salary Request' : 'Leave Salary Releasing Request'}
+              </h2>
+              <Button variant="ghost" onClick={() => { setShowLeaveSalaryForm(false); setSelectedLeaveSalaryRequest(null); }}>✕</Button>
+            </div>
+            <LeaveSalaryRelease prefillData={selectedLeaveSalaryRequest || undefined} />
+          </div>
+        </div>
       )}
 
       {/* Approval Modal */}
