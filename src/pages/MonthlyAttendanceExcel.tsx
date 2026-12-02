@@ -60,8 +60,10 @@ function getDate(value: any): string {
 
   if (value?.toDate) {
     d = value.toDate();
+    console.log('getDate: from Timestamp.toDate()', value.toDate(), 'UTC:', d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   } else if (value instanceof Date) {
     d = value;
+    console.log('getDate: from Date instance', d);
   } else if (typeof value === "string") {
     // Supports YYYY-MM-DD and ISO date strings
     const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -70,7 +72,10 @@ function getDate(value: any): string {
     return "";
   }
 
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // Use UTC to avoid timezone shifts
+  const result = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  console.log('getDate result:', result);
+  return result;
 }
 
 function getTime(value: any): string {
@@ -182,30 +187,33 @@ export default function MonthlyAttendanceExcel() {
     const attendanceUnsubscribe = onSnapshot(
       collection(db, "attendance"),
       (snapshot) => {
-        setAttendance(
-          snapshot.docs.map((doc) => {
-            const d = doc.data();
+        const attendanceData = snapshot.docs.map((doc) => {
+          const d = doc.data();
 
-            return {
-              employeeId: String(
-                d.employeeId || d.userId || d.empId || d.staffId || ""
-              ),
-              date: getDate(
-                d.date || d.attendanceDate || d.createdAt
-              ),
-              inTime: getTime(
-                d.inTime || d.checkIn || d.clockIn || d.IN || d.checkInTime
-              ),
-              outTime: getTime(
-                d.outTime || d.checkOut || d.clockOut || d.OUT || d.checkOutTime
-              ),
-              status: String(
-                d.status || d.attendanceStatus || d.leaveType || ""
-              ).toUpperCase(),
-              remarks: String(d.remarks || d.remark || ""),
-            };
-          })
-        );
+          return {
+            employeeId: String(
+              d.employeeId || d.userId || d.empId || d.staffId || ""
+            ),
+            date: getDate(
+              d.date || d.attendanceDate || d.createdAt
+            ),
+            inTime: getTime(
+              d.inTime || d.checkIn || d.clockIn || d.IN || d.checkInTime
+            ),
+            outTime: getTime(
+              d.outTime || d.checkOut || d.clockOut || d.OUT || d.checkOutTime
+            ),
+            status: String(
+              d.status || d.attendanceStatus || d.leaveType || ""
+            ).toUpperCase(),
+            remarks: String(d.remarks || d.remark || ""),
+          };
+        });
+
+        console.log('Attendance snapshot received:', attendanceData.length, 'records');
+        console.log('Sample attendance record:', attendanceData[0]);
+
+        setAttendance(attendanceData);
 
         attendanceLoaded = true;
         if (employeeLoaded && leaveLoaded) setLoading(false);
@@ -284,15 +292,19 @@ export default function MonthlyAttendanceExcel() {
       // Try to find matching employee by employeeId from attendance record
       // Match by userId first, then by document id
       const employee = employees.find(e => e.userId === item.employeeId || e.id === item.employeeId);
-      
+
       if (employee) {
         // Use the employee's userId as the key to ensure consistency
         map.set(`${employee.userId}_${item.date}`, item);
       } else {
         // Fallback: use the original employeeId if no match found
         map.set(`${item.employeeId}_${item.date}`, item);
+        console.log('No employee found for attendance:', item.employeeId, item.date);
       }
     });
+
+    console.log('Attendance map size:', map.size);
+    console.log('Checking for MAD0697_2026-11-01:', map.get('MAD0697_2026-11-01'));
 
     return map;
   }, [attendance, employees]);
@@ -488,6 +500,8 @@ export default function MonthlyAttendanceExcel() {
   }
 
   const handleEditCell = (employeeId: string, date: string, type: 'IN' | 'OUT' | 'STATUS', currentValue: string) => {
+    console.log('handleEditCell called with:', { employeeId, date, type, currentValue });
+
     // If there's an existing edit, save it to pending changes first
     if (editingCell) {
       const newValue = editedValue.trim();
@@ -519,6 +533,8 @@ export default function MonthlyAttendanceExcel() {
     const { employeeId, date, type } = editingCell;
     const newValue = editedValue.trim();
 
+    console.log('Saving attendance:', { employeeId, date, type, newValue, saveImmediate });
+
     if (saveImmediate) {
       setSaving(true);
       try {
@@ -532,26 +548,30 @@ export default function MonthlyAttendanceExcel() {
         const q = query(
           collection(db, 'attendance'),
           where('employeeId', '==', employeeId),
-          where('date', '==', Timestamp.fromDate(new Date(date)))
+          where('date', '==', Timestamp.fromDate(new Date(date + 'T00:00:00')))
         );
         const querySnapshot = await getDocs(q);
+
+        console.log('Query result count:', querySnapshot.size);
 
         const isStatus = STATUS_CODES.includes(newValue.toUpperCase() as StatusCode);
 
         if (querySnapshot.empty) {
-          await addDoc(collection(db, 'attendance'), {
+          const newDoc = await addDoc(collection(db, 'attendance'), {
             employeeId: employeeId,
             userId: employeeId,
-            date: Timestamp.fromDate(new Date(date)),
+            date: Timestamp.fromDate(new Date(date + 'T00:00:00')),
             inTime: type === 'IN' && !isStatus ? newValue : '',
             outTime: type === 'OUT' && !isStatus ? newValue : '',
             status: isStatus ? newValue.toUpperCase() : '',
             remarks: '',
             createdAt: Timestamp.now(),
           });
+          console.log('Created new doc:', newDoc.id);
         } else {
           const docRef = doc(db, 'attendance', querySnapshot.docs[0].id);
           const existingData = querySnapshot.docs[0].data();
+          console.log('Updating existing doc:', querySnapshot.docs[0].id, existingData);
 
           if (type === 'IN') {
             await updateDoc(docRef, {
@@ -573,6 +593,27 @@ export default function MonthlyAttendanceExcel() {
         setEditingCell(null);
         setEditedValue('');
         alert('Attendance updated successfully');
+
+        // Update local state immediately to reflect the change
+        setAttendance(prevAttendance => {
+          return prevAttendance.map(att => {
+            if (att.employeeId === employeeId && att.date === date) {
+              const updated = { ...att };
+              if (type === 'IN') {
+                updated.inTime = isStatus ? '' : newValue;
+                if (isStatus) updated.status = newValue.toUpperCase();
+              } else if (type === 'OUT') {
+                updated.outTime = isStatus ? '' : newValue;
+                if (isStatus) updated.status = newValue.toUpperCase();
+              } else {
+                updated.status = newValue.toUpperCase();
+              }
+              console.log('Updated local attendance record:', updated);
+              return updated;
+            }
+            return att;
+          });
+        });
       } catch (error) {
         console.error('Error saving attendance:', error);
         alert('Error saving attendance');
@@ -614,7 +655,7 @@ export default function MonthlyAttendanceExcel() {
         const q = query(
           collection(db, 'attendance'),
           where('employeeId', '==', employeeId),
-          where('date', '==', Timestamp.fromDate(new Date(date)))
+          where('date', '==', Timestamp.fromDate(new Date(date + 'T00:00:00')))
         );
         const querySnapshot = await getDocs(q);
 
@@ -822,7 +863,7 @@ export default function MonthlyAttendanceExcel() {
                                 autoFocus
                               />
                               <button
-                                onClick={() => handleSaveCell(false)}
+                                onClick={() => handleSaveCell(true)}
                                 disabled={saving}
                                 className="text-green-600 hover:text-green-700"
                               >
@@ -855,7 +896,7 @@ export default function MonthlyAttendanceExcel() {
                                 autoFocus
                               />
                               <button
-                                onClick={() => handleSaveCell(false)}
+                                onClick={() => handleSaveCell(true)}
                                 disabled={saving}
                                 className="text-green-600 hover:text-green-700"
                               >
