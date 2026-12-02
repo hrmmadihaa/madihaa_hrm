@@ -71,6 +71,7 @@ export const PERMISSIONS = {
   ACCOMMODATION_VIEW: 'accommodation.view',
   ACCOMMODATION_MANAGE: 'accommodation.manage',
   ACCOMMODATION_ASSIGN: 'accommodation.assign',
+  ACCOMMODATION_DELETE: 'accommodation.delete',
   
   // Reports
   REPORTS_VIEW: 'reports.view',
@@ -339,6 +340,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.ACCOMMODATION_VIEW,
     PERMISSIONS.ACCOMMODATION_MANAGE,
     PERMISSIONS.ACCOMMODATION_ASSIGN,
+    PERMISSIONS.ACCOMMODATION_DELETE,
   ],
   
   employee: [

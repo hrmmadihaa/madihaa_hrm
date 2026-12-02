@@ -8,7 +8,8 @@ import {
   deleteDoc,
   query,
   where,
-  Timestamp
+  Timestamp,
+  deleteField
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Accommodation, Floor, Room, Bed, AccommodationAssignment } from '../types';
@@ -88,15 +89,28 @@ const fromFirestore = (data: any): any => {
       return isNaN(parsed.getTime()) ? undefined : parsed;
     }
     if (value.toDate) return value.toDate();
+    // Filter out deleteField objects
+    if (value && typeof value === 'object' && value._methodName) return undefined;
     return undefined;
   };
-  
+
   const result = { ...data };
-  
+
+  // Filter out deleteField objects from bed fields
+  if (result.assignedEmployeeId && typeof result.assignedEmployeeId === 'object' && result.assignedEmployeeId._methodName) {
+    result.assignedEmployeeId = undefined;
+  }
+  if (result.assignedEmployeeName && typeof result.assignedEmployeeName === 'object' && result.assignedEmployeeName._methodName) {
+    result.assignedEmployeeName = undefined;
+  }
+  if (result.assignedDate && typeof result.assignedDate === 'object' && result.assignedDate._methodName) {
+    result.assignedDate = undefined;
+  }
+
   result.createdAt = convertToDate(result.createdAt) || new Date();
   result.updatedAt = convertToDate(result.updatedAt) || new Date();
   result.assignedDate = convertToDate(result.assignedDate);
-  
+
   if (result.floors && Array.isArray(result.floors)) {
     result.floors = result.floors.map((floor: any) => ({
       ...floor,
@@ -106,16 +120,29 @@ const fromFirestore = (data: any): any => {
         ...room,
         createdAt: convertToDate(room.createdAt) || new Date(),
         updatedAt: convertToDate(room.updatedAt) || new Date(),
-        beds: room.beds?.map((bed: any) => ({
-          ...bed,
-          createdAt: convertToDate(bed.createdAt) || new Date(),
-          updatedAt: convertToDate(bed.updatedAt) || new Date(),
-          assignedDate: convertToDate(bed.assignedDate)
-        }))
+        beds: room.beds?.map((bed: any) => {
+          // Filter out deleteField objects from bed fields
+          const cleanBed = { ...bed };
+          if (cleanBed.assignedEmployeeId && typeof cleanBed.assignedEmployeeId === 'object' && cleanBed.assignedEmployeeId._methodName) {
+            cleanBed.assignedEmployeeId = undefined;
+          }
+          if (cleanBed.assignedEmployeeName && typeof cleanBed.assignedEmployeeName === 'object' && cleanBed.assignedEmployeeName._methodName) {
+            cleanBed.assignedEmployeeName = undefined;
+          }
+          if (cleanBed.assignedDate && typeof cleanBed.assignedDate === 'object' && cleanBed.assignedDate._methodName) {
+            cleanBed.assignedDate = undefined;
+          }
+          return {
+            ...cleanBed,
+            createdAt: convertToDate(cleanBed.createdAt) || new Date(),
+            updatedAt: convertToDate(cleanBed.updatedAt) || new Date(),
+            assignedDate: convertToDate(cleanBed.assignedDate)
+          };
+        })
       }))
     }));
   }
-  
+
   return result;
 };
 
@@ -608,7 +635,27 @@ export const createBed = async (data: Partial<Bed>): Promise<Bed> => {
 export const updateBed = async (id: string, data: Partial<Bed>): Promise<Bed> => {
   try {
     const docRef = doc(db, BEDS_COLLECTION, id);
-    await updateDoc(docRef, toFirestore({ ...data, updatedAt: new Date() }));
+    const updateData: any = { ...data, updatedAt: new Date() };
+
+    // Convert undefined to deleteField() for specific fields that need to be cleared
+    if (updateData.assignedEmployeeId === undefined) {
+      updateData.assignedEmployeeId = deleteField();
+    }
+    if (updateData.assignedEmployeeName === undefined) {
+      updateData.assignedEmployeeName = deleteField();
+    }
+    if (updateData.assignedDate === undefined) {
+      updateData.assignedDate = deleteField();
+    }
+
+    // Manually convert dates to Timestamps, keeping deleteField objects
+    if (updateData.updatedAt instanceof Date) {
+      updateData.updatedAt = Timestamp.fromDate(updateData.updatedAt);
+    }
+
+    await updateDoc(docRef, updateData);
+
+    // Return clean data without deleteField objects for React state
     return { id, ...data, updatedAt: new Date() } as Bed;
   } catch (error) {
     console.error('Error updating bed:', error);

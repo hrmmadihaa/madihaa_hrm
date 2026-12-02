@@ -39,11 +39,12 @@ export const Accommodation = () => {
   const [loading, setLoading] = useState(true);
   const [expandedFloor, setExpandedFloor] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [modalType, setModalType] = useState<'accommodation' | 'floor' | 'room' | 'bed' | 'assign'>('accommodation');
+  const [modalType, setModalType] = useState<'accommodation' | 'floor' | 'room' | 'bed' | 'assign' | 'move'>('accommodation');
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
   const [accommodationSearch, setAccommodationSearch] = useState('');
   const [formData, setFormData] = useState<any>({});
+  const [moveFilter, setMoveFilter] = useState<'all' | 'same_accommodation' | 'same_room'>('all');
 
   const loadAccommodations = useCallback(async () => {
     try {
@@ -165,34 +166,61 @@ export const Accommodation = () => {
   };
 
   const handleUnassignEmployee = async (bed: Bed) => {
+    console.log('=== UNASSIGN EMPLOYEE START ===');
+    console.log('Bed data:', bed);
+
     if (!window.confirm('Are you sure you want to unassign this employee?')) return;
 
     try {
+      console.log('Step 1: Deleting assignment for employee:', bed.assignedEmployeeId);
+      // Try to delete assignment, but handle permission errors gracefully
       if (bed.assignedEmployeeId) {
-        await deleteAssignment(bed.assignedEmployeeId);
-        await logActivity(
-          'deleted',
-          'accommodation_assignment',
-          bed.assignedEmployeeId,
-          `Unassigned employee from bed`
-        );
+        try {
+          await deleteAssignment(bed.assignedEmployeeId);
+          console.log('Assignment deleted successfully');
+          await logActivity(
+            'deleted',
+            'accommodation_assignment',
+            bed.assignedEmployeeId,
+            `Unassigned employee from bed`
+          );
+        } catch (error) {
+          console.error('Error deleting assignment (may be permission issue):', error);
+          // Continue with bed update even if assignment deletion fails
+        }
       }
+
+      console.log('Step 2: Updating bed to available, bed ID:', bed.id);
+      console.log('Update payload:', {
+        assignedEmployeeId: undefined,
+        assignedEmployeeName: undefined,
+        assignedDate: undefined,
+        status: 'available'
+      });
       await updateBed(bed.id, {
         assignedEmployeeId: undefined,
         assignedEmployeeName: undefined,
         assignedDate: undefined,
         status: 'available'
       });
-      
+      console.log('Bed updated to available successfully');
+
+      console.log('Step 3: Clearing employee accommodation details for employee:', bed.assignedEmployeeId);
       // Clear employee's accommodation details
       if (bed.assignedEmployeeId) {
         await updateEmployee(bed.assignedEmployeeId, {
           accommodation: undefined
         });
+        console.log('Employee accommodation cleared successfully');
       }
-      
-      loadAccommodations();
+
+      console.log('Step 4: Reloading accommodations');
+      await loadAccommodations();
+      console.log('Accommodations reloaded, new count:', accommodations.length);
+      console.log('=== UNASSIGN EMPLOYEE COMPLETE ===');
+      alert('Employee unassigned successfully!');
     } catch (error) {
+      console.error('=== UNASSIGN EMPLOYEE FAILED ===', error);
       alert('Failed to unassign employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
@@ -293,7 +321,7 @@ export const Accommodation = () => {
         assignedDate: new Date(),
         status: 'occupied'
       });
-      
+
       // Create assignment record
       await createAssignment({
         employeeId: employee.id,
@@ -310,12 +338,12 @@ export const Accommodation = () => {
         employee.id,
         `Assigned ${employee.fullName} to bed`
       );
-      
+
       // Get accommodation details to update employee record
       const accommodation = accommodations.find(a => a.id === selectedItem.accommodationId);
       let floorName = '';
       let roomNumber = '';
-      
+
       if (accommodation) {
         const floor = accommodation.floors.find(f => f.id === selectedItem.floorId);
         if (floor) {
@@ -326,7 +354,7 @@ export const Accommodation = () => {
           }
         }
       }
-      
+
       // Update employee record with accommodation details
       await updateEmployee(employee.id, {
         accommodation: {
@@ -342,7 +370,7 @@ export const Accommodation = () => {
           assignedDate: new Date()
         }
       });
-      
+
       setShowModal(false);
       loadAccommodations();
     } catch (error) {
@@ -350,11 +378,179 @@ export const Accommodation = () => {
     }
   };
 
-  const openModal = (type: 'accommodation' | 'floor' | 'room' | 'bed' | 'assign', item?: any) => {
+  const handleMoveEmployee = async (e: React.FormEvent) => {
+    console.log('=== MOVE EMPLOYEE START ===');
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const targetBedId = (form.elements.namedItem('targetBedId') as HTMLSelectElement).value;
+
+    console.log('Target bed ID:', targetBedId);
+    console.log('Current bed (selectedItem):', selectedItem);
+
+    if (!targetBedId) {
+      alert('Please select a target bed');
+      return;
+    }
+
+    if (targetBedId === selectedItem.id) {
+      alert('Cannot move to the same bed');
+      return;
+    }
+
+    try {
+      console.log('Step 1: Finding target bed and its context');
+      // Find the target bed and its context
+      let targetBed: Bed | null = null;
+      let targetAccommodation: AccommodationType | null = null;
+      let targetFloorId = '';
+      let targetFloorName = '';
+      let targetRoomId = '';
+      let targetRoomNumber = '';
+
+      for (const acc of accommodations) {
+        for (const floor of acc.floors) {
+          for (const room of floor.rooms) {
+            const bed = room.beds.find(b => b.id === targetBedId);
+            if (bed) {
+              targetBed = bed;
+              targetAccommodation = acc;
+              targetFloorId = floor.id;
+              targetFloorName = floor.name;
+              targetRoomId = room.id;
+              targetRoomNumber = room.roomNumber;
+              break;
+            }
+          }
+          if (targetBed) break;
+        }
+        if (targetBed) break;
+      }
+
+      console.log('Target bed found:', targetBed);
+      console.log('Target accommodation:', targetAccommodation?.name);
+      console.log('Target floor:', targetFloorName);
+      console.log('Target room:', targetRoomNumber);
+
+      if (!targetBed || targetBed.status !== 'available') {
+        alert('Target bed must be available');
+        return;
+      }
+
+      // Get current bed info
+      const currentBed = selectedItem;
+      console.log('Current bed ID:', currentBed.id);
+      console.log('Current bed assigned employee:', currentBed.assignedEmployeeName);
+
+      let bedUpdateSuccess = false;
+
+      console.log('Step 2: Updating current bed to available');
+      // Update current bed to available
+      try {
+        await updateBed(currentBed.id, {
+          assignedEmployeeId: undefined,
+          assignedEmployeeName: undefined,
+          assignedDate: undefined,
+          status: 'available'
+        });
+        console.log('Current bed updated to available successfully');
+      } catch (error) {
+        console.error('Error updating current bed:', error);
+        alert('Failed to update current bed. You may not have permission to modify accommodation data.');
+        return;
+      }
+
+      console.log('Step 3: Updating target bed with employee assignment');
+      // Update target bed with employee assignment
+      try {
+        await updateBed(targetBedId, {
+          assignedEmployeeId: currentBed.assignedEmployeeId,
+          assignedEmployeeName: currentBed.assignedEmployeeName,
+          assignedDate: new Date(),
+          status: 'occupied'
+        });
+        console.log('Target bed updated successfully');
+        bedUpdateSuccess = true;
+      } catch (error) {
+        console.error('Error updating target bed:', error);
+        alert('Failed to update target bed. You may not have permission to modify accommodation data.');
+        return;
+      }
+
+      if (!bedUpdateSuccess) {
+        alert('Failed to move employee. Please check your permissions.');
+        return;
+      }
+
+      console.log('Step 4: Creating new assignment record');
+      // Create new assignment record
+      if (currentBed.assignedEmployeeId) {
+        try {
+          await createAssignment({
+            employeeId: currentBed.assignedEmployeeId,
+            employeeName: currentBed.assignedEmployeeName,
+            bedId: targetBedId,
+            roomId: targetRoomId,
+            floorId: targetFloorId,
+            accommodationId: targetAccommodation?.id,
+            assignedDate: new Date()
+          });
+          console.log('Assignment created successfully');
+        } catch (error) {
+          console.error('Error creating assignment:', error);
+        }
+
+        try {
+          await logActivity(
+            'updated',
+            'accommodation_assignment',
+            currentBed.assignedEmployeeId,
+            `Moved ${currentBed.assignedEmployeeName} to new bed`
+          );
+          console.log('Activity logged successfully');
+        } catch (error) {
+          console.error('Error logging activity:', error);
+        }
+
+        console.log('Step 5: Updating employee record with new accommodation details');
+        // Update employee record with new accommodation details
+        try {
+          await updateEmployee(currentBed.assignedEmployeeId, {
+            accommodation: {
+              accommodationId: targetAccommodation?.id,
+              accommodationName: targetAccommodation?.name,
+              floorId: targetFloorId,
+              floorName: targetFloorName,
+              roomId: targetRoomId,
+              roomNumber: targetRoomNumber,
+              bedId: targetBedId,
+              bedNumber: targetBed.bedNumber,
+              bedPosition: targetBed.position,
+              assignedDate: new Date()
+            }
+          });
+          console.log('Employee record updated successfully');
+        } catch (error) {
+          console.error('Error updating employee:', error);
+        }
+      }
+
+      console.log('Step 6: Closing modal and reloading accommodations');
+      setShowModal(false);
+      loadAccommodations();
+      console.log('=== MOVE EMPLOYEE COMPLETE ===');
+      alert('Employee moved successfully!');
+    } catch (error) {
+      console.error('=== MOVE EMPLOYEE FAILED ===', error);
+      alert('Failed to move employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
+    }
+  };
+
+  const openModal = (type: 'accommodation' | 'floor' | 'room' | 'bed' | 'assign' | 'move', item?: any) => {
     setModalType(type);
     setSelectedItem(item || null);
     setEmployeeSearch(''); // Reset search when opening modal
     setFormData(item || {}); // Set form data with item values
+    setMoveFilter('all'); // Reset move filter
     setShowModal(true);
   };
 
@@ -722,6 +918,11 @@ export const Accommodation = () => {
                                                     )}
                                                   </>
                                                 )}
+                                                {can(PERMISSIONS.ACCOMMODATION_ASSIGN) && bed.assignedEmployeeId && (
+                                                  <Button variant="secondary" size="sm" onClick={() => openModal('move', bed)}>
+                                                    <Edit className="w-3 h-3" />
+                                                  </Button>
+                                                )}
                                               </div>
                                             </div>
                                           ))}
@@ -760,6 +961,7 @@ export const Accommodation = () => {
                 {modalType === 'room' && (selectedItem?.roomNumber ? 'Edit Room' : 'Add Room')}
                 {modalType === 'bed' && (selectedItem?.bedNumber ? 'Edit Bed' : 'Add Bed')}
                 {modalType === 'assign' && 'Assign Employee'}
+                {modalType === 'move' && 'Move Employee'}
               </h2>
             </div>
 
@@ -769,7 +971,8 @@ export const Accommodation = () => {
                 modalType === 'floor' ? handleAddFloor :
                 modalType === 'room' ? handleAddRoom :
                 modalType === 'bed' ? handleAddBed :
-                handleAssignEmployee
+                modalType === 'assign' ? handleAssignEmployee :
+                handleMoveEmployee
               } className="space-y-4">
                 {modalType === 'accommodation' && (
                   <>
@@ -855,9 +1058,9 @@ export const Accommodation = () => {
                   <>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Search Employee</label>
-                      <Input 
-                        type="text" 
-                        placeholder="Search by name..." 
+                      <Input
+                        type="text"
+                        placeholder="Search by name..."
                         value={employeeSearch}
                         onChange={(e) => setEmployeeSearch(e.target.value)}
                       />
@@ -867,7 +1070,7 @@ export const Accommodation = () => {
                       <select name="employeeId" className="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
                         <option value="">Select an employee</option>
                         {employees
-                          .filter(emp => 
+                          .filter(emp =>
                             emp.fullName?.toLowerCase().includes(employeeSearch.toLowerCase()) ||
                             emp.employeeId?.toLowerCase().includes(employeeSearch.toLowerCase())
                           )
@@ -881,12 +1084,67 @@ export const Accommodation = () => {
                   </>
                 )}
 
+                {modalType === 'move' && (
+                  <>
+                    <div>
+                      <p className="text-sm text-gray-600 mb-2">
+                        Moving: <strong>{selectedItem?.assignedEmployeeName}</strong> from Bed {selectedItem?.bedNumber}
+                      </p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Filter By</label>
+                      <select
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                        value={moveFilter}
+                        onChange={(e) => setMoveFilter(e.target.value as 'all' | 'same_accommodation' | 'same_room')}
+                      >
+                        <option value="all">All Accommodations</option>
+                        <option value="same_accommodation">Same Accommodation Only</option>
+                        <option value="same_room">Same Room Only</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Select Target Bed</label>
+                      <select name="targetBedId" className="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                        <option value="">Select an available bed</option>
+                        {accommodations
+                          .filter(acc => {
+                            if (moveFilter === 'same_accommodation' || moveFilter === 'same_room') {
+                              return acc.id === selectedItem?.accommodationId;
+                            }
+                            return true;
+                          })
+                          .flatMap(acc =>
+                            acc.floors
+                              .filter(floor => {
+                                if (moveFilter === 'same_room') {
+                                  return floor.id === selectedItem?.floorId;
+                                }
+                                return true;
+                              })
+                              .flatMap(floor =>
+                                floor.rooms.flatMap(room =>
+                                  room.beds
+                                    .filter(bed => bed.status === 'available' && bed.id !== selectedItem?.id)
+                                    .map(bed => (
+                                      <option key={bed.id} value={bed.id}>
+                                        {acc.name} - {floor.name} - Room {room.roomNumber} - Bed {bed.bedNumber}
+                                      </option>
+                                    ))
+                                )
+                              )
+                          )}
+                      </select>
+                    </div>
+                  </>
+                )}
+
                 <div className="flex gap-2 justify-end pt-4">
                   <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>
                     Cancel
                   </Button>
                   <Button type="submit">
-                    {modalType === 'assign' ? 'Assign' : 'Add'}
+                    {modalType === 'assign' ? 'Assign' : modalType === 'move' ? 'Move' : 'Add'}
                   </Button>
                 </div>
               </form>

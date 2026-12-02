@@ -170,12 +170,12 @@ service cloud.firestore {
     
     match /beds/{bedId} {
       allow read: if isAuthenticated();
-      allow create, update, delete: if isSuperAdmin() || isHRManager();
+      allow create, update, delete: if isSuperAdmin() || isHRManager() || isSupervisor();
     }
-    
+
     match /accommodation_assignments/{assignmentId} {
       allow read: if isAuthenticated();
-      allow create, update, delete: if isSuperAdmin() || isHRManager();
+      allow create, update, delete: if isSuperAdmin() || isHRManager() || isSupervisor();
     }
 
     // Work locations collection
