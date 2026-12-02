@@ -314,7 +314,8 @@ export default function MonthlyAttendanceExcel() {
     const map = new Map<string, LeaveRequest[]>();
 
     leaveRequests.forEach((request) => {
-      if (request.status !== 'approved') return;
+      // Include both approved and pending leave requests
+      if (request.status !== 'approved' && request.status !== 'pending') return;
 
       const start = new Date(request.startDate);
       const end = new Date(request.endDate);
@@ -362,6 +363,11 @@ export default function MonthlyAttendanceExcel() {
       'unpaid': 'NL',
       'off day': 'OFF',
       'off_day': 'OFF',
+      'suspended': 'SUS',
+      'half_day': 'HD',
+      'maternity': 'AL',
+      'paternity': 'AL',
+      'compassionate': 'FL',
     };
 
     return typeMap[type] || type.toUpperCase();
