@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { DollarSign, Calendar, Download, FileText, Send, CheckCircle, Clock, AlertCircle, Loader2 } from 'lucide-react';
+import { DollarSign, Calendar, Download, FileText, Send, CheckCircle, Clock, AlertCircle, Loader2, Edit } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { ExportButton } from '../components/ExportButton';
-import { getPayroll, getPayrollSummary, processPayrollRun, generatePayrollFromEmployees } from '../lib/payroll';
+import { getPayroll, getPayrollSummary, processPayrollRun, generatePayrollFromEmployees, updatePayroll } from '../lib/payroll';
 import { getEmployees } from '../lib/employees';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../contexts/AuthContext';
@@ -28,6 +28,13 @@ export const Payroll = () => {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedPayroll, setSelectedPayroll] = useState<PayrollRecord | null>(null);
+  const [editForm, setEditForm] = useState({
+    basicSalary: 0,
+    allowances: [] as any[],
+    deductions: [] as any[],
+  });
 
   const loadPayrollData = useCallback(async () => {
     try {
@@ -527,6 +534,18 @@ export const Payroll = () => {
                   <span className="font-medium text-red-600">-MVR {payroll.deductions.reduce((sum: number, d: any) => sum + d.amount, 0).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-secondary-600">Days Worked:</span>
+                  <span className="font-medium">{payroll.daysWorked || 0}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-secondary-600">Absent:</span>
+                  <span className="font-medium text-red-600">{payroll.absentDays || 0}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-secondary-600">Fridays:</span>
+                  <span className="font-medium">{payroll.fridays || 0}</span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-secondary-600">Net Salary:</span>
                   <span className="font-bold text-secondary-900">MVR {payroll.netSalary.toLocaleString()}</span>
                 </div>
@@ -569,6 +588,15 @@ export const Payroll = () => {
                   Deductions
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Days Worked
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Absent
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Fridays
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Net Salary
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
@@ -605,6 +633,15 @@ export const Payroll = () => {
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600">
                     -MVR {payroll.deductions.reduce((sum: number, d: any) => sum + d.amount, 0).toLocaleString()}
                   </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                    {payroll.daysWorked || 0}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600">
+                    {payroll.absentDays || 0}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                    {payroll.fridays || 0}
+                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-secondary-900">
                     MVR {payroll.netSalary.toLocaleString()}
                   </td>
@@ -632,6 +669,22 @@ export const Payroll = () => {
                       >
                         <Download className="w-5 h-5" />
                       </button>
+                      {can(PERMISSIONS.PAYROLL_PROCESS) && payroll.status !== 'paid' && (
+                        <button 
+                          onClick={() => {
+                            setSelectedPayroll(payroll);
+                            setEditForm({
+                              basicSalary: payroll.basicSalary,
+                              allowances: payroll.allowances || [],
+                              deductions: payroll.deductions || [],
+                            });
+                            setShowEditModal(true);
+                          }}
+                          className="text-blue-600 hover:text-blue-900"
+                        >
+                          <Edit className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </motion.tr>
@@ -647,6 +700,182 @@ export const Payroll = () => {
           )}
         </div>
       </Card>
+
+      {/* Edit Payroll Modal */}
+      {showEditModal && selectedPayroll && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-auto">
+            <div className="sticky top-0 bg-white border-b p-4 flex items-center justify-between z-10">
+              <h2 className="text-lg font-bold">Edit Payroll</h2>
+              <button
+                onClick={() => setShowEditModal(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-4">
+              <div className="mb-4">
+                <p className="text-sm text-gray-600">
+                  Employee: {employees.find(e => e.id === selectedPayroll.employeeId)?.fullName}
+                </p>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Basic Salary</label>
+                  <input
+                    type="number"
+                    value={editForm.basicSalary}
+                    onChange={(e) => setEditForm({ ...editForm, basicSalary: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Allowances</label>
+                  {editForm.allowances.map((allowance, index) => (
+                    <div key={index} className="flex gap-2 mb-2">
+                      <input
+                        type="text"
+                        value={allowance.name}
+                        onChange={(e) => {
+                          const newAllowances = [...editForm.allowances];
+                          newAllowances[index].name = e.target.value;
+                          setEditForm({ ...editForm, allowances: newAllowances });
+                        }}
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Allowance name"
+                      />
+                      <input
+                        type="number"
+                        value={allowance.amount}
+                        onChange={(e) => {
+                          const newAllowances = [...editForm.allowances];
+                          newAllowances[index].amount = parseFloat(e.target.value) || 0;
+                          setEditForm({ ...editForm, allowances: newAllowances });
+                        }}
+                        className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Amount"
+                      />
+                      <button
+                        onClick={() => {
+                          const newAllowances = editForm.allowances.filter((_, i) => i !== index);
+                          setEditForm({ ...editForm, allowances: newAllowances });
+                        }}
+                        className="text-red-600 hover:text-red-700 px-2"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => setEditForm({
+                      ...editForm,
+                      allowances: [...editForm.allowances, { name: '', amount: 0, type: 'fixed' }]
+                    })}
+                    className="text-blue-600 hover:text-blue-700 text-sm"
+                  >
+                    + Add Allowance
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Deductions</label>
+                  {editForm.deductions.map((deduction, index) => (
+                    <div key={index} className="flex gap-2 mb-2">
+                      <input
+                        type="text"
+                        value={deduction.name}
+                        onChange={(e) => {
+                          const newDeductions = [...editForm.deductions];
+                          newDeductions[index].name = e.target.value;
+                          setEditForm({ ...editForm, deductions: newDeductions });
+                        }}
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Deduction name"
+                      />
+                      <input
+                        type="number"
+                        value={deduction.amount}
+                        onChange={(e) => {
+                          const newDeductions = [...editForm.deductions];
+                          newDeductions[index].amount = parseFloat(e.target.value) || 0;
+                          setEditForm({ ...editForm, deductions: newDeductions });
+                        }}
+                        className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Amount"
+                      />
+                      <button
+                        onClick={() => {
+                          const newDeductions = editForm.deductions.filter((_, i) => i !== index);
+                          setEditForm({ ...editForm, deductions: newDeductions });
+                        }}
+                        className="text-red-600 hover:text-red-700 px-2"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => setEditForm({
+                      ...editForm,
+                      deductions: [...editForm.deductions, { name: '', amount: 0, type: 'fixed' }]
+                    })}
+                    className="text-blue-600 hover:text-blue-700 text-sm"
+                  >
+                    + Add Deduction
+                  </button>
+                </div>
+                <div className="pt-4 border-t">
+                  <p className="text-sm font-medium">
+                    Net Salary: MVR {(editForm.basicSalary + editForm.allowances.reduce((sum, a) => sum + a.amount, 0) - editForm.deductions.reduce((sum, d) => sum + d.amount, 0)).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="sticky bottom-0 bg-white border-t p-4 flex justify-end gap-2">
+              <button
+                onClick={() => setShowEditModal(false)}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (!selectedPayroll) return;
+                  try {
+                    const totalAllowances = editForm.allowances.reduce((sum, a) => sum + a.amount, 0);
+                    const totalDeductions = editForm.deductions.reduce((sum, d) => sum + d.amount, 0);
+                    const netSalary = editForm.basicSalary + totalAllowances - totalDeductions;
+
+                    await updatePayroll(selectedPayroll.id, {
+                      basicSalary: editForm.basicSalary,
+                      allowances: editForm.allowances,
+                      deductions: editForm.deductions,
+                      netSalary: netSalary,
+                    });
+
+                    await logActivity(
+                      'updated',
+                      'payroll',
+                      selectedPayroll.id,
+                      `Updated payroll for ${employees.find(e => e.id === selectedPayroll.employeeId)?.fullName}`
+                    );
+
+                    await loadPayrollData();
+                    setShowEditModal(false);
+                    alert('Payroll updated successfully!');
+                  } catch (error) {
+                    console.error('Error updating payroll:', error);
+                    alert('Failed to update payroll. Please try again.');
+                  }
+                }}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

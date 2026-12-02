@@ -83,20 +83,20 @@ export const StaffPayslip = () => {
 
       payments: {
         basicSalary: payroll.basicSalary,
-        otherAllowance: payroll.allowances.find(a => a.name === 'Other Allowance')?.amount || 0,
-        otAllowance: payroll.allowances.find(a => a.name === 'Overtime Allowance')?.amount || 0,
-        attendanceAllowance: payroll.allowances.find(a => a.name === 'Attendance Allowance')?.amount || 0,
-        foodAllowance: payroll.allowances.find(a => a.name === 'Food Allowance')?.amount || 0,
-        livingAllowance: payroll.allowances.find(a => a.name === 'Living Allowance')?.amount || 0,
-        fridayAllowance: payroll.allowances.find(a => a.name === 'Friday Allowance')?.amount || 0,
+        otherAllowance: payroll.allowances.find(a => a.name.includes('Other Allowance'))?.amount || 0,
+        otAllowance: payroll.allowances.find(a => a.name.includes('Overtime'))?.amount || 0,
+        attendanceAllowance: payroll.allowances.find(a => a.name.includes('Attendance Allowance'))?.amount || 0,
+        foodAllowance: payroll.allowances.find(a => a.name.includes('Food Allowance'))?.amount || 0,
+        livingAllowance: payroll.allowances.find(a => a.name.includes('Living Allowance'))?.amount || 0,
+        fridayAllowance: payroll.allowances.find(a => a.name.includes('Friday Allowance'))?.amount || 0,
       },
 
       deductions: {
-        absentDeductions: payroll.deductions.find(d => d.name === 'Absent Deductions')?.amount || 0,
+        absentDeductions: payroll.deductions.find(d => d.name.includes('Absent'))?.amount || 0,
         loanAndOthers: loanDeductions,
-        pension: payroll.deductions.find(d => d.name === 'Pension')?.amount || 0,
-        absentDays: 31,
-        noOfFridays: 0,
+        pension: payroll.deductions.find(d => d.name.includes('Pension'))?.amount || 0,
+        absentDays: payroll.absentDays || 0,
+        noOfFridays: payroll.fridays || 0,
       },
 
       paidDate: payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '',

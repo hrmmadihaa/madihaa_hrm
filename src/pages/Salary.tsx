@@ -110,6 +110,7 @@ export const Salary: React.FC = () => {
   const [historyEmployeeId, setHistoryEmployeeId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [incrementEmployeeSearch, setIncrementEmployeeSearch] = useState('');
+  const [addSalaryEmployeeSearch, setAddSalaryEmployeeSearch] = useState('');
   const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
   const [showSortOrderModal, setShowSortOrderModal] = useState(false);
   const [sortOrderSearchTerm, setSortOrderSearchTerm] = useState('');
@@ -497,7 +498,7 @@ export const Salary: React.FC = () => {
       case 'bokaifushi':
         return isActive && !isMaldivian && workSite.includes('bokaifushi');
       case 'local':
-        return isActive && isMaldivian;
+        return isActive && isMaldivian && !workSite.includes('batuta') && !workSite.includes('madi grand');
       default:
         return isActive;
     }
@@ -1404,6 +1405,13 @@ export const Salary: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Select Employee</label>
+                  <input
+                    type="text"
+                    placeholder="Search employee..."
+                    value={addSalaryEmployeeSearch}
+                    onChange={(e) => setAddSalaryEmployeeSearch(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 mb-2"
+                  />
                   <select
                     required
                     value={addSalaryForm.employeeId}
@@ -1414,13 +1422,19 @@ export const Salary: React.FC = () => {
                           ...addSalaryForm,
                           employeeId: employee.id,
                           employeeName: employee.fullName,
+                          effectiveDate: employee.joinDate ? new Date(employee.joinDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
                         });
                       }
                     }}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select an employee...</option>
-                    {employees.map((employee) => (
+                    {employees
+                      .filter(emp => 
+                        emp.fullName?.toLowerCase().includes(addSalaryEmployeeSearch.toLowerCase()) ||
+                        emp.employeeId?.toLowerCase().includes(addSalaryEmployeeSearch.toLowerCase())
+                      )
+                      .map((employee) => (
                       <option key={employee.id} value={employee.id}>
                         {employee.fullName} - {employee.employeeId}
                       </option>

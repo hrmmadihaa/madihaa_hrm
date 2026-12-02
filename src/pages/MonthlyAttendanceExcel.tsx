@@ -2,9 +2,16 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   collection,
   onSnapshot,
+  updateDoc,
+  doc,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  Timestamp,
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { Download } from "lucide-react";
+import { Download, Edit2, Save, X } from "lucide-react";
 import { exportMonthlyAttendanceExcel } from "../utils/exportAttendanceExcel";
 import type { StaffAttendance } from "../utils/exportAttendanceExcel";
 import "./MonthlyAttendanceExcel.css";
@@ -118,6 +125,10 @@ export default function MonthlyAttendanceExcel() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editingCell, setEditingCell] = useState<{ employeeId: string; date: string; type: 'IN' | 'OUT' | 'STATUS' } | null>(null);
+  const [editedValue, setEditedValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState<Array<{ employeeId: string; date: string; type: 'IN' | 'OUT' | 'STATUS'; value: string }>>([]);
 
   // FIRESTORE LIVE DATA
   useEffect(() => {
@@ -476,6 +487,182 @@ export default function MonthlyAttendanceExcel() {
     window.print();
   }
 
+  const handleEditCell = (employeeId: string, date: string, type: 'IN' | 'OUT' | 'STATUS', currentValue: string) => {
+    // If there's an existing edit, save it to pending changes first
+    if (editingCell) {
+      const newValue = editedValue.trim();
+      const existingIndex = pendingChanges.findIndex(
+        c => c.employeeId === editingCell.employeeId && c.date === editingCell.date && c.type === editingCell.type
+      );
+
+      if (existingIndex >= 0) {
+        const updated = [...pendingChanges];
+        updated[existingIndex] = { ...editingCell, value: newValue };
+        setPendingChanges(updated);
+      } else {
+        setPendingChanges([...pendingChanges, { ...editingCell, value: newValue }]);
+      }
+    }
+
+    setEditingCell({ employeeId, date, type });
+    setEditedValue(currentValue);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCell(null);
+    setEditedValue('');
+  };
+
+  const handleSaveCell = async (saveImmediate: boolean = false) => {
+    if (!editingCell) return;
+
+    const { employeeId, date, type } = editingCell;
+    const newValue = editedValue.trim();
+
+    if (saveImmediate) {
+      setSaving(true);
+      try {
+        const employee = employees.find(e => e.userId === employeeId);
+        if (!employee) {
+          alert('Employee not found');
+          setSaving(false);
+          return;
+        }
+
+        const q = query(
+          collection(db, 'attendance'),
+          where('employeeId', '==', employeeId),
+          where('date', '==', Timestamp.fromDate(new Date(date)))
+        );
+        const querySnapshot = await getDocs(q);
+
+        const isStatus = STATUS_CODES.includes(newValue.toUpperCase() as StatusCode);
+
+        if (querySnapshot.empty) {
+          await addDoc(collection(db, 'attendance'), {
+            employeeId: employeeId,
+            userId: employeeId,
+            date: Timestamp.fromDate(new Date(date)),
+            inTime: type === 'IN' && !isStatus ? newValue : '',
+            outTime: type === 'OUT' && !isStatus ? newValue : '',
+            status: isStatus ? newValue.toUpperCase() : '',
+            remarks: '',
+            createdAt: Timestamp.now(),
+          });
+        } else {
+          const docRef = doc(db, 'attendance', querySnapshot.docs[0].id);
+          const existingData = querySnapshot.docs[0].data();
+
+          if (type === 'IN') {
+            await updateDoc(docRef, {
+              inTime: isStatus ? '' : newValue,
+              status: isStatus ? newValue.toUpperCase() : existingData.status || '',
+            });
+          } else if (type === 'OUT') {
+            await updateDoc(docRef, {
+              outTime: isStatus ? '' : newValue,
+              status: isStatus ? newValue.toUpperCase() : existingData.status || '',
+            });
+          } else {
+            await updateDoc(docRef, {
+              status: newValue.toUpperCase(),
+            });
+          }
+        }
+
+        setEditingCell(null);
+        setEditedValue('');
+        alert('Attendance updated successfully');
+      } catch (error) {
+        console.error('Error saving attendance:', error);
+        alert('Error saving attendance');
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      // Add to pending changes
+      const existingIndex = pendingChanges.findIndex(
+        c => c.employeeId === employeeId && c.date === date && c.type === type
+      );
+
+      if (existingIndex >= 0) {
+        const updated = [...pendingChanges];
+        updated[existingIndex] = { employeeId, date, type, value: newValue };
+        setPendingChanges(updated);
+      } else {
+        setPendingChanges([...pendingChanges, { employeeId, date, type, value: newValue }]);
+      }
+
+      setEditingCell(null);
+      setEditedValue('');
+    }
+  };
+
+  const handleSaveAllChanges = async () => {
+    if (pendingChanges.length === 0) {
+      alert('No pending changes to save');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      for (const change of pendingChanges) {
+        const { employeeId, date, type, value } = change;
+        const employee = employees.find(e => e.userId === employeeId);
+        if (!employee) continue;
+
+        const q = query(
+          collection(db, 'attendance'),
+          where('employeeId', '==', employeeId),
+          where('date', '==', Timestamp.fromDate(new Date(date)))
+        );
+        const querySnapshot = await getDocs(q);
+
+        const isStatus = STATUS_CODES.includes(value.toUpperCase() as StatusCode);
+
+        if (querySnapshot.empty) {
+          await addDoc(collection(db, 'attendance'), {
+            employeeId: employeeId,
+            userId: employeeId,
+            date: Timestamp.fromDate(new Date(date)),
+            inTime: type === 'IN' && !isStatus ? value : '',
+            outTime: type === 'OUT' && !isStatus ? value : '',
+            status: isStatus ? value.toUpperCase() : '',
+            remarks: '',
+            createdAt: Timestamp.now(),
+          });
+        } else {
+          const docRef = doc(db, 'attendance', querySnapshot.docs[0].id);
+          const existingData = querySnapshot.docs[0].data();
+
+          if (type === 'IN') {
+            await updateDoc(docRef, {
+              inTime: isStatus ? '' : value,
+              status: isStatus ? value.toUpperCase() : existingData.status || '',
+            });
+          } else if (type === 'OUT') {
+            await updateDoc(docRef, {
+              outTime: isStatus ? '' : value,
+              status: isStatus ? value.toUpperCase() : existingData.status || '',
+            });
+          } else {
+            await updateDoc(docRef, {
+              status: value.toUpperCase(),
+            });
+          }
+        }
+      }
+
+      setPendingChanges([]);
+      alert(`${pendingChanges.length} attendance records updated successfully`);
+    } catch (error) {
+      console.error('Error saving all changes:', error);
+      alert('Error saving all changes');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Map Firestore data to Excel export structure
   function mapToExportFormat(employees: Employee[]): StaffAttendance[] {
     return employees.map((employee) => {
@@ -617,14 +804,79 @@ export default function MonthlyAttendanceExcel() {
                       employee, date.date, "OUT"
                     );
 
+                    const isEditingIn = editingCell?.employeeId === employee.userId && editingCell?.date === date.date && editingCell?.type === 'IN';
+                    const isEditingOut = editingCell?.employeeId === employee.userId && editingCell?.date === date.date && editingCell?.type === 'OUT';
+
                     return (
                       <React.Fragment key={date.date}>
                         <td className={
                           isStatus(inValue) ? "status-cell" : ""
                         }>
-                          {inValue}
+                          {isEditingIn ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={editedValue}
+                                onChange={(e) => setEditedValue(e.target.value)}
+                                className="w-16 px-1 py-0.5 border border-gray-300 rounded text-xs"
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => handleSaveCell(false)}
+                                disabled={saving}
+                                className="text-green-600 hover:text-green-700"
+                              >
+                                <Save size={14} />
+                              </button>
+                              <button
+                                onClick={handleCancelEdit}
+                                className="text-red-600 hover:text-red-700"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 group">
+                              <span className="cursor-pointer hover:bg-gray-100 px-1 rounded" onClick={() => handleEditCell(employee.userId, date.date, 'IN', inValue)}>
+                                {inValue}
+                              </span>
+                              <Edit2 size={12} className="opacity-0 group-hover:opacity-100 text-gray-400 cursor-pointer" onClick={() => handleEditCell(employee.userId, date.date, 'IN', inValue)} />
+                            </div>
+                          )}
                         </td>
-                        <td>{outValue}</td>
+                        <td>
+                          {isEditingOut ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={editedValue}
+                                onChange={(e) => setEditedValue(e.target.value)}
+                                className="w-16 px-1 py-0.5 border border-gray-300 rounded text-xs"
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => handleSaveCell(false)}
+                                disabled={saving}
+                                className="text-green-600 hover:text-green-700"
+                              >
+                                <Save size={14} />
+                              </button>
+                              <button
+                                onClick={handleCancelEdit}
+                                className="text-red-600 hover:text-red-700"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 group">
+                              <span className="cursor-pointer hover:bg-gray-100 px-1 rounded" onClick={() => handleEditCell(employee.userId, date.date, 'OUT', outValue)}>
+                                {outValue}
+                              </span>
+                              <Edit2 size={12} className="opacity-0 group-hover:opacity-100 text-gray-400 cursor-pointer" onClick={() => handleEditCell(employee.userId, date.date, 'OUT', outValue)} />
+                            </div>
+                          )}
+                        </td>
                       </React.Fragment>
                     );
                   })}
@@ -767,6 +1019,17 @@ export default function MonthlyAttendanceExcel() {
             <Download size={18} />
             Download Excel
           </button>
+
+          {pendingChanges.length > 0 && (
+            <button
+              onClick={handleSaveAllChanges}
+              disabled={saving}
+              className="bg-green-600 text-white hover:bg-green-700"
+            >
+              <Save size={18} />
+              Save All ({pendingChanges.length})
+            </button>
+          )}
         </div>
       </div>
 

@@ -330,6 +330,24 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
     const { getAttendanceStatsForPayroll } = await import('./attendance');
     const employees = await getEmployees();
 
+    // Load salary records - get the most recent record for each employee
+    const salaryRecordsQuery = query(collection(db, 'salary_records'), orderBy('createdAt', 'desc'));
+    const salaryRecordsSnapshot = await getDocs(salaryRecordsQuery);
+    const allSalaryRecords = salaryRecordsSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })) as any[];
+
+    // Group by employeeId and take the most recent record for each
+    const salaryRecordMap = new Map();
+    const seenEmployeeIds = new Set();
+    for (const sr of allSalaryRecords) {
+      if (!seenEmployeeIds.has(sr.employeeId)) {
+        salaryRecordMap.set(sr.employeeId, sr);
+        seenEmployeeIds.add(sr.employeeId);
+      }
+    }
+
     // Filter employees by area if specified
     let activeEmployees = employees.filter(emp => emp.status === 'active');
 
@@ -365,7 +383,10 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
     }
 
     const payrollRecords = await Promise.all(activeEmployees.map(async (employee) => {
-      const salary = employee.salaryAllowances || {};
+      // Get salary from salary_records collection instead of employee.salaryAllowances
+      const salaryRecord = salaryRecordMap.get(employee.id);
+      const salary = salaryRecord || employee.salaryAllowances || {};
+
       const basicSalary = Number(salary.basicSalary || 0);
       const otAllowance = Number(salary.otAllowances || 0);
       const otherAllowance = Number(salary.otherAllowances || 0);
@@ -375,7 +396,7 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       const fridayAllowance = Number(salary.fridayAllowance || 0);
 
       // Get attendance statistics for the month
-      const attendanceStats = await getAttendanceStatsForPayroll(employee.id, month, year);
+      const attendanceStats = await getAttendanceStatsForPayroll(employee.employeeId || employee.id, month, year);
 
       // Calculate daily salary rate for deductions
       const daysInMonth = attendanceStats.totalDaysInMonth;
@@ -388,7 +409,7 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       const calculatedFridayAllowance = attendanceStats.fridaysWorked * fridayAllowance;
 
       // Get approved overtime for this employee
-      const overtimeRequests = await getOvertimeRequests(employee.id);
+      const overtimeRequests = await getOvertimeRequests(employee.employeeId || employee.id);
       const approvedOvertime = overtimeRequests.filter(o =>
         o.status === 'approved' || o.status === 'completed'
       );
@@ -401,12 +422,21 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       const overtimeHours = approvedOvertime.reduce((sum, ot) => sum + ot.hours, 0);
 
       const allowances = [
-        { id: '1', name: 'OT Allowance', amount: otAllowance, type: 'fixed' as const },
         { id: '2', name: 'Other Allowance', amount: otherAllowance, type: 'fixed' as const },
         { id: '3', name: 'Attendance Allowance', amount: attendanceAllowance, type: 'fixed' as const },
         { id: '4', name: 'Living Allowance', amount: livingAllowance, type: 'fixed' as const },
         { id: '5', name: 'Food Allowance', amount: foodAllowance, type: 'fixed' as const },
       ].filter(a => a.amount > 0);
+
+      // Add OT allowance if it exists in salary record
+      if (otAllowance > 0) {
+        allowances.push({
+          id: '1',
+          name: 'OT Allowance',
+          amount: otAllowance,
+          type: 'fixed' as const
+        });
+      }
 
       // Add friday allowance if there are fridays worked
       if (calculatedFridayAllowance > 0) {
@@ -453,7 +483,7 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       });
 
       // Add custom deductions for this employee
-      const customDeductions = await getCustomDeductionsForPayroll(employee.id, month, year);
+      const customDeductions = await getCustomDeductionsForPayroll(employee.employeeId || employee.id, month, year);
       for (const customDeduction of customDeductions) {
         let deductionAmount = customDeduction.amount;
         if (customDeduction.type === 'percentage') {
@@ -492,10 +522,24 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       };
     }));
 
-    // Batch create payroll records
+    // Batch create payroll records - delete existing records first to avoid duplicates
     const batch = writeBatch(db);
     const payrollIds: string[] = [];
 
+    // Get existing payroll records for this month/year
+    const existingPayrollQuery = query(
+      collection(db, PAYROLL_COLLECTION),
+      where('month', '==', month),
+      where('year', '==', year)
+    );
+    const existingPayrollSnapshot = await getDocs(existingPayrollQuery);
+
+    // Delete all existing payroll records for this month/year
+    existingPayrollSnapshot.docs.forEach(doc => {
+      batch.delete(doc.ref);
+    });
+
+    // Create new payroll records
     payrollRecords.forEach(payroll => {
       const docRef = doc(collection(db, PAYROLL_COLLECTION));
       batch.set(docRef, {

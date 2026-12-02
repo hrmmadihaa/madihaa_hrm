@@ -450,7 +450,12 @@ export const getAttendanceStatsForPayroll = async (employeeId: string, month: nu
     const startDate = new Date(year, month - 1, 1);
     const endDate = new Date(year, month, 0); // Last day of the month
 
+    // Set end date to end of day
+    endDate.setHours(23, 59, 59, 999);
+
     const attendance = await getAttendance(employeeId, startDate, endDate);
+
+    console.log(`Attendance stats for ${employeeId}: Found ${attendance.length} records for ${month}/${year}`);
 
     let daysWorked = 0;
     let absentDays = 0;
@@ -479,14 +484,18 @@ export const getAttendanceStatsForPayroll = async (employeeId: string, month: nu
       }
     });
 
-    return {
+    const stats = {
       daysWorked,
       absentDays,
       fridaysWorked,
       halfDays,
       leaveDays,
-      totalDaysInMonth: endDate.getDate(),
+      totalDaysInMonth: new Date(year, month, 0).getDate(),
     };
+
+    console.log(`Attendance stats for ${employeeId}:`, stats);
+
+    return stats;
   } catch (error) {
     console.error('Error calculating attendance stats for payroll:', error);
     throw error;

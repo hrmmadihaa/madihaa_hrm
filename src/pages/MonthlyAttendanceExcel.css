@@ -52,8 +52,10 @@
 
 .excel-preview {
   overflow-x: auto;
+  overflow-y: auto;
   background: white;
   padding: 15px;
+  max-height: calc(100vh - 200px);
 }
 
 .excel-section {
