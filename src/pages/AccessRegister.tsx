@@ -1,20 +1,21 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { 
-  Plus, 
-  Edit, 
+import {
+  Plus,
+  Edit,
   Trash2,
   Search,
   Folder,
   Video
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { 
-  getAllITAccess, 
-  createITAccess, 
+import {
+  getAllITAccess,
+  createITAccess,
   updateITAccess
 } from '../lib/itPortal';
+import { formatDate } from '../lib/dateUtils';
 import type { ITAccess } from '../types';
 
 export default function AccessRegister() {
@@ -218,7 +219,7 @@ export default function AccessRegister() {
                     <td className="py-3 px-4 text-sm text-secondary-700">{record.assignedToName}</td>
                     <td className="py-3 px-4 text-sm text-secondary-700">{record.grantedByName}</td>
                     <td className="py-3 px-4 text-sm text-secondary-700">
-                      {record.expiryDate ? record.expiryDate.toLocaleDateString() : 'Never'}
+                      {record.expiryDate ? formatDate(record.expiryDate) : 'Never'}
                     </td>
                     <td className="py-3 px-4">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(record.status)}`}>

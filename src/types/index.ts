@@ -67,6 +67,8 @@ export interface Employee {
   salary?: string;
   slot?: string;
   qtaPaid?: string;
+  qtaExpDate?: Date;
+  quotaStatus?: 'expired' | 'fee_raised' | 'waiting_approval' | 'submitted_account' | 'payment_pending' | 'paid' | 'applied' | 'approved';
   sn?: string;
   visaExpiryDate?: Date;
   biometricFingerprintUpdated?: Date;

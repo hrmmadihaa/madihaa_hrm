@@ -19,14 +19,6 @@ const OVERTIME_COLLECTION = 'overtime_requests';
 const BIOMETRIC_COLLECTION = 'biometric_overtime';
 
 // Helper function to handle both Firestore Timestamps and regular Date objects
-const formatDate = (date: any): string => {
-  if (!date) return 'undefined';
-  if (typeof date === 'string') return date;
-  if (date instanceof Date) return date.toISOString();
-  if (date?.toDate) return date.toDate().toISOString();
-  return String(date);
-};
-
 const toDate = (date: any): Date => {
   if (!date) return new Date();
   if (typeof date === 'string') return new Date(date);
@@ -38,28 +30,13 @@ const toDate = (date: any): Date => {
 // Overtime functions
 export const getOvertimeRequests = async (employeeId?: string) => {
   try {
-    console.log('=== GET OVERTIME REQUESTS START ===');
-    console.log('Collection:', OVERTIME_COLLECTION);
-    console.log('Filtering by employeeId:', employeeId);
     let q = query(collection(db, OVERTIME_COLLECTION), orderBy('requestedDate', 'desc'));
 
     if (employeeId) {
       q = query(q, where('employeeId', '==', employeeId));
     }
 
-    console.log('Executing query...');
     const querySnapshot = await getDocs(q);
-    console.log('Query snapshot size:', querySnapshot.size);
-    
-    // Log all documents found
-    querySnapshot.docs.forEach(doc => {
-      console.log('Document ID:', doc.id);
-      console.log('Document employeeId:', doc.data().employeeId);
-      console.log('Document date:', toDate(doc.data().date));
-      console.log('Document hours:', doc.data().hours);
-    });
-    
-    console.log('=== GET OVERTIME REQUESTS SUCCESS ===');
     return querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data(),
@@ -75,8 +52,6 @@ export const getOvertimeRequests = async (employeeId?: string) => {
       }))
     })) as OvertimeRequest[];
   } catch (error) {
-    console.error('=== GET OVERTIME REQUESTS ERROR ===');
-    console.error('Error:', error);
     if (error instanceof Error) {
       console.error('Error message:', error.message);
     }
@@ -520,10 +495,8 @@ export const getBiometricData = async () => {
       });
     });
 
-    console.log(`Loaded ${records.length} biometric records`);
     return records;
   } catch (error) {
-    console.error('Error loading biometric data:', error);
     throw error;
   }
 };
@@ -531,7 +504,6 @@ export const getBiometricData = async () => {
 // Clear old biometric data (optional cleanup)
 export const clearBiometricData = async () => {
   try {
-    console.log('=== CLEARING BIOMETRIC DATA ===');
     const q = query(collection(db, BIOMETRIC_COLLECTION));
     const snapshot = await getDocs(q);
 
@@ -548,10 +520,8 @@ export const clearBiometricData = async () => {
       await batch.commit();
     }
 
-    console.log(`Cleared ${deletedCount} biometric records`);
     return deletedCount;
   } catch (error) {
-    console.error('Error clearing biometric data:', error);
     throw error;
   }
 };
@@ -564,9 +534,17 @@ export const getOvertimeRequestPremium = (requestType: 'planned' | 'emergency' |
 // Fetch attendance data and calculate overtime from check-out times after 19:00
 export const getOvertimeFromAttendance = async (employeeId?: string) => {
   try {
-    console.log('=== FETCHING OVERTIME FROM ATTENDANCE ===');
     const ATTENDANCE_COLLECTION = 'attendance';
-    let q = query(collection(db, ATTENDANCE_COLLECTION), orderBy('date', 'desc'));
+    
+    // Only fetch records from the last 90 days to improve performance
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+    
+    let q = query(
+      collection(db, ATTENDANCE_COLLECTION),
+      where('date', '>=', ninetyDaysAgo),
+      orderBy('date', 'desc')
+    );
 
     if (employeeId) {
       q = query(q, where('employeeId', '==', employeeId));
@@ -580,90 +558,24 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
       const checkOutTime = toDate(data.checkOutTime);
       const checkInTime = toDate(data.checkInTime);
 
-      // Calculate overtime from 19:00 local time (Maldives UTC+5) to finish time
-      // 19:00 local = 14:00 UTC
-      const overtimeStartHour = 14;
+      // Calculate overtime starting 10 hours 30 minutes after check-in time
       let overtimeHours = 0;
 
-      if (checkOutTime) {
-        // Firebase timestamps are already in UTC, no conversion needed
+      if (checkOutTime && checkInTime) {
         const checkOutTimeUTC = new Date(checkOutTime);
+        const checkInTimeUTC = new Date(checkInTime);
 
-        // Use check-in time's date as the base for overtime start (same day as check-in)
-        // This ensures we calculate overtime for the correct day based on when the employee actually started work
-        const baseDate = checkInTime ? new Date(checkInTime) : checkOutTimeUTC;
+        // Calculate overtime start: check-in time + 10 hours 30 minutes
+        const overtimeStart = new Date(checkInTimeUTC.getTime() + (10.5 * 60 * 60 * 1000));
 
-        console.log(`=== OVERTIME CALCULATION DEBUG ===`);
-        console.log(`Employee ID: ${data.employeeId}`);
-        console.log(`Attendance Date (UTC): ${toDate(data.date).toISOString()}`);
-        console.log(`CheckIn (UTC): ${checkInTime?.toISOString()}`);
-        console.log(`CheckIn (Local): ${checkInTime?.toLocaleString('en-GB', { timeZone: 'Indian/Maldives' })}`);
-        console.log(`CheckOut (UTC): ${checkOutTimeUTC.toISOString()}`);
-        console.log(`CheckOut (Local): ${checkOutTimeUTC.toLocaleString('en-GB', { timeZone: 'Indian/Maldives' })}`);
-        console.log(`Base Date (UTC): ${baseDate.toISOString()}`);
-        console.log(`Base Date components: Year=${baseDate.getUTCFullYear()}, Month=${baseDate.getUTCMonth()}, Date=${baseDate.getUTCDate()}`);
-
-        // Calculate overtime start based on check-in date at 19:00 UTC
-        const overtimeStart = new Date(Date.UTC(
-          baseDate.getUTCFullYear(),
-          baseDate.getUTCMonth(),
-          baseDate.getUTCDate(),
-          overtimeStartHour,
-          0,
-          0,
-          0
-        ));
-        console.log(`Overtime Start components: Year=${overtimeStart.getUTCFullYear()}, Month=${overtimeStart.getUTCMonth()}, Date=${overtimeStart.getUTCDate()}, Hour=${overtimeStart.getUTCHours()}`);
-
-        console.log(`Overtime Start (UTC): ${overtimeStart.toISOString()}`);
-        console.log(`Overtime Start (Local): ${overtimeStart.toLocaleString('en-GB', { timeZone: 'Indian/Maldives' })}`);
-        console.log(`CheckOut > OvertimeStart: ${checkOutTimeUTC.getTime()} > ${overtimeStart.getTime()} = ${checkOutTimeUTC.getTime() > overtimeStart.getTime()}`);
-
-        // Simple calculation: overtime = check-out time - 19:00 (if check-out is after 19:00)
+        // Calculate overtime if check-out is after overtime start
         if (checkOutTimeUTC.getTime() > overtimeStart.getTime()) {
-          const checkOutMs = checkOutTimeUTC.getTime();
-          const overtimeStartMs = overtimeStart.getTime();
-          
-          // Check if check-out is on the next day by comparing UTC dates
-          const checkInDate = checkInTime ? new Date(checkInTime) : baseDate;
-          const isNextDay = checkOutTimeUTC.getUTCDate() !== checkInDate.getUTCDate() ||
-                           checkOutTimeUTC.getUTCMonth() !== checkInDate.getUTCMonth() ||
-                           checkOutTimeUTC.getUTCFullYear() !== checkInDate.getUTCFullYear();
-          
-          let diffMs = 0;
-          
-          if (isNextDay) {
-            // For next-day check-outs, only calculate overtime for the check-in day
-            // From 19:00 local to midnight local (00:00 next day) = 5 hours max
-            const day1End = new Date(Date.UTC(
-              baseDate.getUTCFullYear(),
-              baseDate.getUTCMonth(),
-              baseDate.getUTCDate(), // Same day
-              19, // 19:00 UTC = midnight local (UTC+5)
-              0,
-              0,
-              0
-            ));
-            diffMs = day1End.getTime() - overtimeStartMs;
-            
-            console.log(`Next-day check-out detected`);
-            console.log(`Overtime calculated for check-in day only (19:00 to midnight): ${(diffMs / (1000 * 60 * 60)).toFixed(2)} hours`);
-          } else {
-            // Same-day check-out: simple calculation
-            diffMs = checkOutMs - overtimeStartMs;
-          }
-          
+          const diffMs = checkOutTimeUTC.getTime() - overtimeStart.getTime();
           overtimeHours = diffMs / (1000 * 60 * 60);
-          console.log(`CheckOut MS: ${checkOutMs}`);
-          console.log(`OvertimeStart MS: ${overtimeStartMs}`);
-          console.log(`Diff MS (calculated): ${diffMs}`);
-          console.log(`Overtime calculated: ${overtimeHours.toFixed(2)} hours (${diffMs}ms)`);
-        } else {
-          console.log(`No overtime - check-out is before or at 19:00`);
+          
+          // Deduct 30-minute break per day
+          overtimeHours = Math.max(0, overtimeHours - 0.5);
         }
-        console.log(`=== END DEBUG ===`);
-      } else {
-        console.log(`No check-out time for employee ${data.employeeId} on ${formatDate(data.date)}`);
       }
 
       // Include all attendance records, not just those with overtime
@@ -680,10 +592,8 @@ export const getOvertimeFromAttendance = async (employeeId?: string) => {
       });
     });
 
-    console.log(`Loaded ${records.length} attendance records from attendance`);
     return records;
   } catch (error) {
-    console.error('Error fetching overtime from attendance:', error);
     throw error;
   }
 };

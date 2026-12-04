@@ -47,49 +47,47 @@ export const Overtime = () => {
   const [submittingOvertime, setSubmittingOvertime] = useState(false);
   const [selectedRequests, setSelectedRequests] = useState<Set<string>>(new Set());
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState<'manual' | 'biometric'>('manual');
+  const [activeTab, setActiveTab] = useState<'manual' | 'biometric' | 'individual'>('manual');
   const [biometricData, setBiometricData] = useState<any[]>([]);
   const [migrating, setMigrating] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [biometricSearchTerm, setBiometricSearchTerm] = useState('');
+  const [hasSelectedDateRange, setHasSelectedDateRange] = useState(false);
+  const [individualOTEmployeeId, setIndividualOTEmployeeId] = useState('');
+  const [individualOTMonth, setIndividualOTMonth] = useState<number>(new Date().getMonth());
+  const [individualOTYear, setIndividualOTYear] = useState<number>(new Date().getFullYear());
+  const [individualOTSearchTerm, setIndividualOTSearchTerm] = useState('');
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      console.log('=== LOAD DATA START ===');
-      console.log('User:', user?.employeeId, 'role:', user?.role, 'id:', user?.id);
       const hasApprovePermission = can(PERMISSIONS.OVERTIME_APPROVE);
-      console.log('Has approve permission:', hasApprovePermission);
-      console.log('Querying with employeeId:', hasApprovePermission ? undefined : user?.employeeId);
 
       const [requests, empData] = await Promise.all([
         getOvertimeRequests(hasApprovePermission ? undefined : user?.employeeId),
         getEmployees()
       ]);
-      console.log('Loaded requests:', requests.length);
       setOvertimeRequests(requests);
       setEmployees(empData.filter(e => e.status === 'active'));
 
       // Load biometric data from attendance history
       try {
-        console.log('Loading overtime from attendance history...');
         // For admins, load all data; for employees, load all data and filter client-side
         const bioData = await getOvertimeFromAttendance(undefined);
-        console.log('Overtime from attendance loaded:', bioData.length);
-        console.log('Sample records:', bioData.slice(0, 3).map(r => ({ employeeId: r.employeeId, employeeName: r.employeeName, date: r.date })));
 
-        // Filter biometric data by selected payroll cycle
-        const payrollCycle = getPayrollCycleDates(selectedMonth, selectedYear);
-        const filteredBioData = bioData.filter((r: any) => {
-          const recordDate = r.date instanceof Date ? r.date : new Date(r.date);
-          const recordDateStr = recordDate.toISOString().split('T')[0];
-          const startDateStr = payrollCycle.start.toISOString().split('T')[0];
-          const endDateStr = payrollCycle.end.toISOString().split('T')[0];
-          return recordDateStr >= startDateStr && recordDateStr <= endDateStr;
-        });
-
-        console.log('After payroll cycle filter:', filteredBioData.length);
+        // Filter biometric data by selected payroll cycle (only if user has explicitly selected a date range)
+        let filteredBioData = bioData;
+        if (hasSelectedDateRange) {
+          const payrollCycle = getPayrollCycleDates(selectedMonth, selectedYear);
+          filteredBioData = bioData.filter((r: any) => {
+            const recordDate = r.date instanceof Date ? r.date : new Date(r.date);
+            const recordDateStr = recordDate.toISOString().split('T')[0];
+            const startDateStr = payrollCycle.start.toISOString().split('T')[0];
+            const endDateStr = payrollCycle.end.toISOString().split('T')[0];
+            return recordDateStr >= startDateStr && recordDateStr <= endDateStr;
+          });
+        }
 
         // Employees see only their own data (match by employeeId)
         const finalBioData = hasApprovePermission
@@ -97,25 +95,18 @@ export const Overtime = () => {
           : filteredBioData.filter((r: any) => {
               // Try exact match first
               if (r.employeeId === user?.employeeId) {
-                console.log('Matched by user.employeeId:', user?.employeeId);
                 return true;
               }
               // Try matching with the employee's Firebase document ID
-              const employee = employees.find(e => e.id === user?.id);
+              const employee = empData.find(e => e.id === user?.id);
               if (employee && r.employeeId === employee.employeeId) {
-                console.log('Matched by employee.employeeId:', employee.employeeId);
                 return true;
               }
-              console.log('No match for record:', r.employeeId, 'user.employeeId:', user?.employeeId);
               return false;
             });
 
-        console.log('Filtered biometric data:', finalBioData.length);
-        console.log('User employeeId:', user?.employeeId);
-        console.log('User ID:', user?.id);
         setBiometricData(finalBioData);
       } catch (bioError) {
-        console.log('Attendance data not available:', bioError instanceof Error ? bioError.message : String(bioError));
         setBiometricData([]);
       }
 
@@ -125,10 +116,7 @@ export const Overtime = () => {
       const summaryEndDate = hasApprovePermission ? new Date('2030-12-31') : payrollCycle.end;
       const summaryData = await getOvertimeSummary(summaryStartDate, summaryEndDate, hasApprovePermission ? undefined : user?.employeeId);
       setSummary(summaryData);
-      console.log('=== LOAD DATA SUCCESS ===');
     } catch (error) {
-      console.error('=== LOAD DATA ERROR ===');
-      console.error('Error:', error);
       if (error instanceof Error) {
         console.error('Error message:', error.message);
       }
@@ -136,7 +124,7 @@ export const Overtime = () => {
     } finally {
       setLoading(false);
     }
-  }, [user?.employeeId]);
+  }, [user?.employeeId, user?.id, hasSelectedDateRange, selectedMonth, selectedYear]);
 
   useEffect(() => {
     loadData();
@@ -145,22 +133,22 @@ export const Overtime = () => {
   // Reload data when month/year changes for biometric tab
   useEffect(() => {
     if (activeTab === 'biometric') {
+      setHasSelectedDateRange(true);
       loadData();
     }
   }, [selectedMonth, selectedYear, activeTab]);
 
-  // Calculate payroll cycle dates (26th of selected month to 25th of next month)
+  // Calculate payroll cycle dates (26th of previous month to 25th of selected month)
   const getPayrollCycleDates = (month?: number, year?: number) => {
     const targetMonth = month !== undefined ? month : new Date().getMonth();
     const targetYear = year !== undefined ? year : new Date().getFullYear();
 
-    // Selected month 26th - use UTC to avoid timezone issues
-    const cycleStart = new Date(Date.UTC(targetYear, targetMonth, 26, 0, 0, 0, 0));
+    // Previous month 26th - use UTC to avoid timezone issues
+    const cycleStart = new Date(Date.UTC(targetYear, targetMonth - 1, 26, 0, 0, 0, 0));
 
-    // Next month 25th - use UTC to avoid timezone issues
-    const cycleEnd = new Date(Date.UTC(targetYear, targetMonth + 1, 25, 23, 59, 59, 999));
+    // Selected month 25th - use UTC to avoid timezone issues
+    const cycleEnd = new Date(Date.UTC(targetYear, targetMonth, 25, 23, 59, 59, 999));
 
-    console.log('Payroll cycle:', cycleStart.toISOString().split('T')[0], 'to', cycleEnd.toISOString().split('T')[0]);
 
     return {
       start: cycleStart,
@@ -374,7 +362,6 @@ export const Overtime = () => {
 
     setMigrating(true);
     try {
-      console.log('=== MIGRATION TRIGGERED FROM UI ===');
       await fixOvertimeEmployeeIds();
       alert('Migration completed! Check console for details.');
       await loadData();
@@ -392,7 +379,6 @@ export const Overtime = () => {
 
     setMigrating(true);
     try {
-      console.log('=== DELETION TRIGGERED FROM UI ===');
       const deletedCount = await deleteAllOvertimeRequests();
       alert(`Deleted ${deletedCount} overtime requests. Check console for details.`);
       await loadData();
@@ -672,6 +658,16 @@ formatDate(new Date(date)),
           }`}
         >
           Biometric Overtime
+        </button>
+        <button
+          onClick={() => setActiveTab('individual')}
+          className={`px-4 py-2 font-medium border-b-2 transition-colors whitespace-nowrap ${
+            activeTab === 'individual'
+              ? 'border-primary-600 text-primary-600'
+              : 'border-transparent text-secondary-600 hover:text-secondary-900'
+          }`}
+        >
+          Individual OT
         </button>
       </div>
 
@@ -1166,11 +1162,6 @@ formatDate(new Date(date)),
                           if (employee && r.employeeId === employee.employeeId) return true;
                           return false;
                         });
-                        console.log(`Employee records for ${user.employeeId}:`, employeeRecords.map(r => ({
-                          date: new Date(r.date).toISOString().split('T')[0],
-                          finishTime: r.finishTime,
-                          overtimeHours: r.overtimeHours
-                        })));
                         
                         // Sort records by date
                         employeeRecords.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
@@ -1372,6 +1363,140 @@ formatDate(new Date(date)),
                   </table>
                 </div>
               </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Individual OT Section */}
+      {activeTab === 'individual' && (
+        <Card>
+          <CardContent className="p-4">
+            <div className="mb-4">
+              <h3 className="text-lg font-semibold mb-4">Individual Overtime</h3>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-secondary-700 mb-1">Month</label>
+                  <select
+                    value={individualOTMonth}
+                    onChange={(e) => setIndividualOTMonth(parseInt(e.target.value))}
+                    className="px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <option key={i} value={i}>
+                        {new Date(0, i).toLocaleString('default', { month: 'long' })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-secondary-700 mb-1">Year</label>
+                  <select
+                    value={individualOTYear}
+                    onChange={(e) => setIndividualOTYear(parseInt(e.target.value))}
+                    className="px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    {Array.from({ length: 5 }, (_, i) => (
+                      <option key={i} value={new Date().getFullYear() - i}>
+                        {new Date().getFullYear() - i}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-secondary-700 mb-1">Employee</label>
+                  <input
+                    type="text"
+                    placeholder="Search employee name..."
+                    value={individualOTSearchTerm}
+                    onChange={(e) => setIndividualOTSearchTerm(e.target.value)}
+                    className="px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 w-full mb-2"
+                  />
+                  <select
+                    value={individualOTEmployeeId}
+                    onChange={(e) => setIndividualOTEmployeeId(e.target.value)}
+                    className="px-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 w-full"
+                  >
+                    <option value="">Select Employee</option>
+                    {employees
+                      .filter(emp => 
+                        emp.fullName.toLowerCase().includes(individualOTSearchTerm.toLowerCase()) ||
+                        (emp.employeeId && emp.employeeId.toLowerCase().includes(individualOTSearchTerm.toLowerCase()))
+                      )
+                      .map(emp => (
+                        <option key={emp.id} value={emp.employeeId || emp.id}>
+                          {emp.fullName} ({emp.employeeId || emp.id})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {individualOTEmployeeId && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-secondary-50">
+                    <tr>
+                      <th className="px-4 py-2 text-left">Date</th>
+                      <th className="px-4 py-2 text-left">Check In</th>
+                      <th className="px-4 py-2 text-left">Check Out</th>
+                      <th className="px-4 py-2 text-left">Break</th>
+                      <th className="px-4 py-2 text-left">Overtime Hours</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(() => {
+                      const payrollCycle = getPayrollCycleDates(individualOTMonth, individualOTYear);
+                      const employeeRecords = biometricData.filter(r => {
+                        if (r.employeeId !== individualOTEmployeeId) return false;
+                        const recordDate = r.date instanceof Date ? r.date : new Date(r.date);
+                        const recordDateStr = recordDate.toISOString().split('T')[0];
+                        const startDateStr = payrollCycle.start.toISOString().split('T')[0];
+                        const endDateStr = payrollCycle.end.toISOString().split('T')[0];
+                        return recordDateStr >= startDateStr && recordDateStr <= endDateStr;
+                      });
+                      
+                      if (employeeRecords.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-8 text-center text-secondary-500">
+                              No overtime records found for this employee in the selected month
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      const totalHours = employeeRecords.reduce((sum: number, r: any) => sum + (r.overtimeHours || 0), 0);
+
+                      return employeeRecords.map((record, idx) => (
+                        <tr key={idx} className="border-t border-secondary-200">
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {formatDate(record.date)}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A'}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {record.finishTime}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap text-secondary-600">
+                            {record.overtimeHours > 0 ? '30 min' : '-'}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap font-medium text-primary-600">
+                            {record.overtimeHours}h
+                          </td>
+                        </tr>
+                      )).concat(
+                        <tr key="total" className="border-t-2 border-secondary-300 bg-secondary-50 font-semibold">
+                          <td className="px-4 py-2" colSpan={4}>Total</td>
+                          <td className="px-4 py-2 text-primary-600">{totalHours.toFixed(2)}h</td>
+                        </tr>
+                      );
+                    })()}
+                  </tbody>
+                </table>
+              </div>
             )}
           </CardContent>
         </Card>

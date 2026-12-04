@@ -841,7 +841,8 @@ export default function StaffAttendanceReport() {
                     <th colSpan={3}></th>
                     {otDates.map((date) => {
                       const d = new Date(date.date);
-                      const dateLabel = `${String(date.day).padStart(2, '0')} ${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+                      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                      const dateLabel = `${String(date.day).padStart(2, '0')} ${monthNames[d.getMonth()]} ${d.getFullYear()}`;
                       return (
                         <th key={date.date}>
                           {dateLabel}

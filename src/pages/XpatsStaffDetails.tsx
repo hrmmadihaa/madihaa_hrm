@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import {
   Users, Building2, AlertTriangle, FileText,
   Shield, Heart, DollarSign, LogOut, Search,
-  Plus, Upload, Clock, Edit
+  Plus, Upload, Clock, Edit, Ticket
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
@@ -31,7 +31,7 @@ import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
 import { useAuth } from '../contexts/AuthContext';
 
-type TabType = 'overview' | 'all-staff' | 'ongoing' | 'work-visa' | 'medical' | 'insurance' | 'deposits' | 'left-staffs' | 'expiry-center' | 'reports';
+type TabType = 'overview' | 'all-staff' | 'ongoing' | 'work-visa' | 'medical' | 'insurance' | 'deposits' | 'left-staffs' | 'expiry-center' | 'quota' | 'reports';
 
 export const XpatsStaffDetails = () => {
   const { user } = useAuth();
@@ -70,6 +70,14 @@ export const XpatsStaffDetails = () => {
   const [medicalApprovalData, setMedicalApprovalData] = useState({
     expiryDate: ''
   });
+  const [showQuotaEditModal, setShowQuotaEditModal] = useState(false);
+  const [editingQuotaEmployee, setEditingQuotaEmployee] = useState<Employee | null>(null);
+  const [quotaEditData, setQuotaEditData] = useState({
+    slot: '',
+    qtaPaid: '',
+    qtaExpDate: '',
+    quotaStatus: ''
+  });
 
   // Check if user has edit permissions (supervisor or superadmin)
   const canEdit = () => {
@@ -81,7 +89,7 @@ export const XpatsStaffDetails = () => {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      
+
       // Load employees from Employees collection
       const employeeData = await getEmployees();
       // Filter to show only expats (non-Maldivians)
@@ -89,22 +97,39 @@ export const XpatsStaffDetails = () => {
         const nationality = (emp.country || '').toLowerCase();
         return nationality !== 'maldives' && nationality !== 'maldivian' && nationality !== 'mv';
       });
+
+      // Auto-update quota status to expired if quota expiry date has passed
+      const today = new Date();
+      for (const emp of expatEmployees) {
+        if (emp.qtaExpDate && emp.quotaStatus !== 'expired') {
+          const expiryDate = new Date(emp.qtaExpDate);
+          if (expiryDate < today) {
+            try {
+              await updateEmployee(emp.id, { quotaStatus: 'expired' });
+              console.log(`Auto-updated quota status to expired for ${emp.fullName}`);
+            } catch (error) {
+              console.error(`Failed to auto-update quota status for ${emp.fullName}:`, error);
+            }
+          }
+        }
+      }
+
       setEmployees(expatEmployees);
       console.log('Loaded expat employees:', expatEmployees.length);
-      
+
       // Load medical applications
       const medicalApps = await getAllMedicalApplications();
       setMedicalApplications(medicalApps);
-      
+
       // Load recruitment pipeline candidates with work permit approval
       const allRecruitmentQuery = query(collection(db, 'recruitment_candidates'));
       const allRecruitmentSnapshot = await getDocs(allRecruitmentQuery);
       const allRecruitmentData = allRecruitmentSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
       console.log('All recruitment candidates:', allRecruitmentData.length);
-      
+
       // Filter candidates with work permit related stages
-      const recruitmentData = allRecruitmentData.filter((candidate: any) => 
-        candidate.stage === 'work_permit_applied' || 
+      const recruitmentData = allRecruitmentData.filter((candidate: any) =>
+        candidate.stage === 'work_permit_applied' ||
         candidate.status === 'work permit applied' ||
         candidate.stage === 'payment_pending' ||
         candidate.stage === 'payment_completed' ||
@@ -120,10 +145,9 @@ export const XpatsStaffDetails = () => {
       );
       console.log('Filtered recruitment candidates:', recruitmentData.length);
       setRecruitmentCandidates(recruitmentData);
-      
+
       // Calculate dashboard stats from expat employees only
       const activeEmployees = expatEmployees.filter(e => e.status === 'active');
-      const today = new Date();
       const ninetyDaysFromNow = new Date(today.getTime() + 90 * 24 * 60 * 60 * 1000);
       
       const dashboardStats: ExpatDashboardStats = {
@@ -226,7 +250,9 @@ export const XpatsStaffDetails = () => {
           }
         };
 
+        console.log('Cancelling visa for Expat Staff:', cancellingStaff.id, updatedVisa);
         await updateExpatStaff(cancellingStaff.id, { visa: updatedVisa });
+        console.log('Expat Staff visa cancelled successfully');
       } else if (cancellingEmployee) {
         // Cancel visa for Employee
         const updatedEmployee = {
@@ -236,10 +262,13 @@ export const XpatsStaffDetails = () => {
             requestNumber: visaCancelData.requestNumber,
             egovLink: visaCancelData.egovLink,
             cancelledAt: new Date()
-          }
+          },
+          status: 'resigned' as any
         };
 
+        console.log('Cancelling visa for Employee:', cancellingEmployee.id, updatedEmployee);
         await updateEmployee(cancellingEmployee.id, updatedEmployee);
+        console.log('Employee visa cancelled successfully');
       }
 
       setShowVisaCancelModal(false);
@@ -283,6 +312,46 @@ export const XpatsStaffDetails = () => {
     }
   };
 
+  const handleQuotaEdit = (employee: Employee) => {
+    setEditingQuotaEmployee(employee);
+    setQuotaEditData({
+      slot: employee.slot || '',
+      qtaPaid: employee.qtaPaid ? new Date(employee.qtaPaid).toISOString().split('T')[0] : '',
+      qtaExpDate: employee.qtaExpDate ? new Date(employee.qtaExpDate).toISOString().split('T')[0] : '',
+      quotaStatus: employee.quotaStatus || ''
+    });
+    setShowQuotaEditModal(true);
+  };
+
+  const handleQuotaSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingQuotaEmployee) return;
+
+    try {
+      await updateEmployee(editingQuotaEmployee.id, {
+        slot: quotaEditData.slot || undefined,
+        qtaPaid: quotaEditData.qtaPaid || undefined,
+        qtaExpDate: quotaEditData.qtaExpDate ? new Date(quotaEditData.qtaExpDate) : undefined,
+        quotaStatus: (quotaEditData.quotaStatus as any) || undefined
+      });
+
+      await logActivity(
+        'updated',
+        'employee',
+        editingQuotaEmployee.id,
+        `Updated quota information for ${editingQuotaEmployee.fullName}`
+      );
+
+      setShowQuotaEditModal(false);
+      setEditingQuotaEmployee(null);
+      setQuotaEditData({ slot: '', qtaPaid: '', qtaExpDate: '', quotaStatus: '' });
+      loadData();
+    } catch (error) {
+      console.error('Error updating quota information:', error);
+      alert('Failed to update quota information');
+    }
+  };
+
   const getDocumentStatusColor = (daysRemaining?: number) => {
     if (!daysRemaining) return 'bg-gray-100 text-gray-600';
     if (daysRemaining < 0) return 'bg-red-100 text-red-700';
@@ -299,6 +368,34 @@ export const XpatsStaffDetails = () => {
     if (daysRemaining <= 30) return 'Expiring Soon';
     if (daysRemaining <= 60) return 'Warning';
     return 'Valid';
+  };
+
+  const getQuotaStatusColor = (status?: string) => {
+    switch (status) {
+      case 'expired': return 'bg-red-100 text-red-700';
+      case 'fee_raised': return 'bg-yellow-100 text-yellow-700';
+      case 'waiting_approval': return 'bg-orange-100 text-orange-700';
+      case 'submitted_account': return 'bg-blue-100 text-blue-700';
+      case 'payment_pending': return 'bg-purple-100 text-purple-700';
+      case 'paid': return 'bg-green-100 text-green-700';
+      case 'applied': return 'bg-cyan-100 text-cyan-700';
+      case 'approved': return 'bg-emerald-100 text-emerald-700';
+      default: return 'bg-gray-100 text-gray-600';
+    }
+  };
+
+  const getQuotaStatusText = (status?: string) => {
+    switch (status) {
+      case 'expired': return 'Expired';
+      case 'fee_raised': return 'Fee Raised';
+      case 'waiting_approval': return 'Waiting Approval';
+      case 'submitted_account': return 'Submitted Account';
+      case 'payment_pending': return 'Payment Pending';
+      case 'paid': return 'Paid';
+      case 'applied': return 'Applied';
+      case 'approved': return 'Approved';
+      default: return 'No Status';
+    }
   };
 
   const calculateDaysRemaining = (expiryDate?: Date): number | undefined => {
@@ -438,6 +535,7 @@ export const XpatsStaffDetails = () => {
             { id: 'deposits' as TabType, label: 'Deposits', icon: DollarSign },
             { id: 'left-staffs' as TabType, label: 'Left Staffs', icon: LogOut },
             { id: 'expiry-center' as TabType, label: 'Expiry Center', icon: AlertTriangle },
+            { id: 'quota' as TabType, label: 'Quota', icon: Ticket },
             { id: 'reports' as TabType, label: 'Reports', icon: FileText },
           ].map((tab) => (
             <button
@@ -1572,7 +1670,15 @@ export const XpatsStaffDetails = () => {
                             {emp.status === 'resigned' ? 'Resigned' : 'Terminated'}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
-                            {emp.visaCancellation?.submittedDate ? formatDate(new Date(emp.visaCancellation.submittedDate)) : 'N/A'}
+                            {emp.visaCancellation?.cancelledAt ? (
+                              <span className="px-2 py-1 text-xs rounded bg-green-100 text-green-700">
+                                Yes
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 text-xs rounded bg-gray-100 text-gray-600">
+                                No
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
                             {emp.visaCancellation?.requestNumber || 'N/A'}
@@ -1720,6 +1826,123 @@ export const XpatsStaffDetails = () => {
                             <span className={`px-2 py-1 text-xs rounded ${getDocumentStatusColor(doc.days)}`}>
                               {getDocumentStatusText(doc.days)}
                             </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+
+        {activeTab === 'quota' && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <h2 className="text-xl font-bold text-secondary-900">Quota Slot Information</h2>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-secondary-400 w-4 h-4" />
+                    <input
+                      type="text"
+                      placeholder="Search by name, ID..."
+                      value={tabSearchTerm}
+                      onChange={(e) => setTabSearchTerm(e.target.value)}
+                      className="pl-10 pr-4 py-2 border border-secondary-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-secondary-200">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Employee ID
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Name
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Company
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Designation
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Slot Number
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Quota Paid Date
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Quota Expiry Date
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Status
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-secondary-200">
+                      {filterEmployees(employees, tabSearchTerm).map((emp) => (
+                        <tr key={emp.id} className="hover:bg-secondary-50">
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900 font-medium">
+                            {emp.employeeId}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900">
+                            {emp.fullName}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
+                            {emp.department || 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
+                            {emp.designation || 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
+                            {emp.slot || 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
+                            {emp.qtaPaid ? formatDate(new Date(emp.qtaPaid)) : 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-600">
+                            {emp.qtaExpDate ? formatDate(new Date(emp.qtaExpDate)) : 'N/A'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {emp.quotaStatus ? (
+                              <span className={`px-2 py-1 text-xs rounded ${getQuotaStatusColor(emp.quotaStatus)}`}>
+                                {getQuotaStatusText(emp.quotaStatus)}
+                              </span>
+                            ) : emp.slot ? (
+                              <span className="px-2 py-1 text-xs rounded bg-gray-100 text-gray-600">
+                                No Status
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 text-xs rounded bg-gray-100 text-gray-600">
+                                No Slot
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {canEdit() && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleQuotaEdit(emp)}
+                                className="text-xs text-blue-600"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2287,6 +2510,86 @@ export const XpatsStaffDetails = () => {
                 </Button>
                 <Button type="submit">
                   Save Changes
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quota Edit Modal */}
+      {showQuotaEditModal && editingQuotaEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold">Edit Quota Information</h2>
+              <button onClick={() => { setShowQuotaEditModal(false); setEditingQuotaEmployee(null); }}>
+                ✕
+              </button>
+            </div>
+            <div className="mb-4">
+              <p className="text-sm text-secondary-600">
+                Employee: <span className="font-medium text-secondary-900">{editingQuotaEmployee.fullName}</span>
+              </p>
+              <p className="text-sm text-secondary-600">
+                Employee ID: <span className="font-medium text-secondary-900">{editingQuotaEmployee.employeeId}</span>
+              </p>
+            </div>
+            <form onSubmit={handleQuotaSave}>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Slot Number</label>
+                  <input
+                    type="text"
+                    value={quotaEditData.slot}
+                    onChange={(e) => setQuotaEditData({ ...quotaEditData, slot: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                    placeholder="e.g., SLOT-001"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Quota Fee Paid Date</label>
+                  <input
+                    type="date"
+                    value={quotaEditData.qtaPaid}
+                    onChange={(e) => setQuotaEditData({ ...quotaEditData, qtaPaid: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Quota Expiry Date</label>
+                  <input
+                    type="date"
+                    value={quotaEditData.qtaExpDate}
+                    onChange={(e) => setQuotaEditData({ ...quotaEditData, qtaExpDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Quota Status</label>
+                  <select
+                    value={quotaEditData.quotaStatus}
+                    onChange={(e) => setQuotaEditData({ ...quotaEditData, quotaStatus: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                  >
+                    <option value="">Select Status</option>
+                    <option value="expired">Expired</option>
+                    <option value="fee_raised">Fee Raised</option>
+                    <option value="waiting_approval">Waiting Approval</option>
+                    <option value="submitted_account">Submitted Account</option>
+                    <option value="payment_pending">Payment Pending</option>
+                    <option value="paid">Paid</option>
+                    <option value="applied">Applied</option>
+                    <option value="approved">Approved</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 mt-6">
+                <Button type="button" variant="secondary" onClick={() => { setShowQuotaEditModal(false); setEditingQuotaEmployee(null); }}>
+                  Cancel
+                </Button>
+                <Button type="submit">
+                  Save
                 </Button>
               </div>
             </form>

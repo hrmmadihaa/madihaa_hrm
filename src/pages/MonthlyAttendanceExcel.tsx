@@ -2,16 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   collection,
   onSnapshot,
-  updateDoc,
-  doc,
-  query,
-  where,
-  getDocs,
-  addDoc,
-  Timestamp,
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { Download, Edit2, Save, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { exportMonthlyAttendanceExcel } from "../utils/exportAttendanceExcel";
 import type { StaffAttendance } from "../utils/exportAttendanceExcel";
 import "./MonthlyAttendanceExcel.css";
@@ -60,10 +53,8 @@ function getDate(value: any): string {
 
   if (value?.toDate) {
     d = value.toDate();
-    console.log('getDate: from Timestamp.toDate()', value.toDate(), 'UTC:', d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   } else if (value instanceof Date) {
     d = value;
-    console.log('getDate: from Date instance', d);
   } else if (typeof value === "string") {
     // Supports YYYY-MM-DD and ISO date strings
     const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -73,9 +64,7 @@ function getDate(value: any): string {
   }
 
   // Use UTC to avoid timezone shifts
-  const result = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-  console.log('getDate result:', result);
-  return result;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 function getTime(value: any): string {
@@ -123,6 +112,7 @@ export default function MonthlyAttendanceExcel() {
   const [year, setYear] = useState(now.getFullYear());
   const [dateRange, setDateRange] = useState<'full' | 'first-half' | 'second-half'>('full');
   const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'local'>('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
@@ -130,10 +120,6 @@ export default function MonthlyAttendanceExcel() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editingCell, setEditingCell] = useState<{ employeeId: string; date: string; type: 'IN' | 'OUT' | 'STATUS' } | null>(null);
-  const [editedValue, setEditedValue] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [pendingChanges, setPendingChanges] = useState<Array<{ employeeId: string; date: string; type: 'IN' | 'OUT' | 'STATUS'; value: string }>>([]);
 
   // FIRESTORE LIVE DATA
   useEffect(() => {
@@ -187,7 +173,8 @@ export default function MonthlyAttendanceExcel() {
     const attendanceUnsubscribe = onSnapshot(
       collection(db, "attendance"),
       (snapshot) => {
-        const attendanceData = snapshot.docs.map((doc) => {
+        let attendanceData: Attendance[] = [];
+        attendanceData = snapshot.docs.map((doc) => {
           const d = doc.data();
 
           return {
@@ -209,9 +196,6 @@ export default function MonthlyAttendanceExcel() {
             remarks: String(d.remarks || d.remark || ""),
           };
         });
-
-        console.log('Attendance snapshot received:', attendanceData.length, 'records');
-        console.log('Sample attendance record:', attendanceData[0]);
 
         setAttendance(attendanceData);
 
@@ -243,8 +227,7 @@ export default function MonthlyAttendanceExcel() {
         leaveLoaded = true;
         if (employeeLoaded && attendanceLoaded) setLoading(false);
       },
-      (err) => {
-        console.error("Error loading leave requests:", err);
+      () => {
         leaveLoaded = true;
         if (employeeLoaded && attendanceLoaded) setLoading(false);
       }
@@ -295,16 +278,14 @@ export default function MonthlyAttendanceExcel() {
 
       if (employee) {
         // Use the employee's userId as the key to ensure consistency
-        map.set(`${employee.userId}_${item.date}`, item);
+        const key = `${employee.userId}_${item.date}`;
+        map.set(key, item);
       } else {
         // Fallback: use the original employeeId if no match found
-        map.set(`${item.employeeId}_${item.date}`, item);
-        console.log('No employee found for attendance:', item.employeeId, item.date);
+        const key = `${item.employeeId}_${item.date}`;
+        map.set(key, item);
       }
     });
-
-    console.log('Attendance map size:', map.size);
-    console.log('Checking for MAD0697_2026-11-01:', map.get('MAD0697_2026-11-01'));
 
     return map;
   }, [attendance, employees]);
@@ -336,8 +317,6 @@ export default function MonthlyAttendanceExcel() {
             map.set(key, []);
           }
           map.get(key)!.push(request);
-        } else {
-          console.log('Employee not found for leave request:', request.employeeId);
         }
 
         current.setDate(current.getDate() + 1);
@@ -346,6 +325,7 @@ export default function MonthlyAttendanceExcel() {
 
     return map;
   }, [leaveRequests, employees]);
+
 
   // Check if employee is on leave for a specific date
   function getLeaveStatus(employeeId: string, date: string): string | null {
@@ -432,34 +412,48 @@ export default function MonthlyAttendanceExcel() {
     return { presentDays, fridays, counts };
   }
 
-  // Filter employees based on area selection
+  // Filter employees based on area selection and search term
   const filteredEmployees = useMemo(() => {
-    if (areaFilter === 'all') {
-      return employees.filter(emp => (emp.status || 'active').toLowerCase() === 'active');
+    let result = employees;
+
+    // Apply area filter
+    if (areaFilter !== 'all') {
+      result = result.filter((e) => {
+        const isActive = (e.status || 'active').toLowerCase() === 'active';
+        const jobLevel = e.jobLevel?.toLowerCase() || '';
+        const workSite = e.workSite?.toLowerCase() || '';
+        const country = e.country?.toLowerCase() || '';
+
+        switch (areaFilter) {
+          case 'male-junior':
+            return isActive && workSite.includes('male') && jobLevel.includes('junior');
+          case 'hulhumale-junior':
+            return isActive && workSite.includes('hulhumale') && jobLevel.includes('junior');
+          case 'male-senior':
+            return isActive && workSite.includes('male') && jobLevel.includes('senior');
+          case 'hulhumale-senior':
+            return isActive && workSite.includes('hulhumale') && jobLevel.includes('senior');
+          case 'local':
+            return isActive && (country.includes('maldives') || country.includes('mv'));
+          default:
+            return isActive;
+        }
+      });
+    } else {
+      result = result.filter(emp => (emp.status || 'active').toLowerCase() === 'active');
     }
 
-    return employees.filter((e) => {
-      const isActive = (e.status || 'active').toLowerCase() === 'active';
-      const jobLevel = e.jobLevel?.toLowerCase() || '';
-      const workSite = e.workSite?.toLowerCase() || '';
-      const country = e.country?.toLowerCase() || '';
+    // Apply search term filter
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      result = result.filter(emp => 
+        emp.name.toLowerCase().includes(term) ||
+        emp.userId.toLowerCase().includes(term)
+      );
+    }
 
-      switch (areaFilter) {
-        case 'male-junior':
-          return isActive && workSite.includes('male') && jobLevel.includes('junior');
-        case 'hulhumale-junior':
-          return isActive && workSite.includes('hulhumale') && jobLevel.includes('junior');
-        case 'male-senior':
-          return isActive && workSite.includes('male') && jobLevel.includes('senior');
-        case 'hulhumale-senior':
-          return isActive && workSite.includes('hulhumale') && jobLevel.includes('senior');
-        case 'local':
-          return isActive && (country.includes('maldives') || country.includes('mv'));
-        default:
-          return isActive;
-      }
-    });
-  }, [employees, areaFilter]);
+    return result;
+  }, [employees, areaFilter, searchTerm]);
 
   // Group filtered employees by senior/junior for display
   const seniorEmployees = filteredEmployees.filter(
@@ -510,211 +504,6 @@ export default function MonthlyAttendanceExcel() {
   function printReport() {
     window.print();
   }
-
-  const handleEditCell = (employeeId: string, date: string, type: 'IN' | 'OUT' | 'STATUS', currentValue: string) => {
-    console.log('handleEditCell called with:', { employeeId, date, type, currentValue });
-
-    // If there's an existing edit, save it to pending changes first
-    if (editingCell) {
-      const newValue = editedValue.trim();
-      const existingIndex = pendingChanges.findIndex(
-        c => c.employeeId === editingCell.employeeId && c.date === editingCell.date && c.type === editingCell.type
-      );
-
-      if (existingIndex >= 0) {
-        const updated = [...pendingChanges];
-        updated[existingIndex] = { ...editingCell, value: newValue };
-        setPendingChanges(updated);
-      } else {
-        setPendingChanges([...pendingChanges, { ...editingCell, value: newValue }]);
-      }
-    }
-
-    setEditingCell({ employeeId, date, type });
-    setEditedValue(currentValue);
-  };
-
-  const handleCancelEdit = () => {
-    setEditingCell(null);
-    setEditedValue('');
-  };
-
-  const handleSaveCell = async (saveImmediate: boolean = false) => {
-    if (!editingCell) return;
-
-    const { employeeId, date, type } = editingCell;
-    const newValue = editedValue.trim();
-
-    console.log('Saving attendance:', { employeeId, date, type, newValue, saveImmediate });
-
-    if (saveImmediate) {
-      setSaving(true);
-      try {
-        const employee = employees.find(e => e.userId === employeeId);
-        if (!employee) {
-          alert('Employee not found');
-          setSaving(false);
-          return;
-        }
-
-        const q = query(
-          collection(db, 'attendance'),
-          where('employeeId', '==', employeeId),
-          where('date', '==', Timestamp.fromDate(new Date(date + 'T00:00:00')))
-        );
-        const querySnapshot = await getDocs(q);
-
-        console.log('Query result count:', querySnapshot.size);
-
-        const isStatus = STATUS_CODES.includes(newValue.toUpperCase() as StatusCode);
-
-        if (querySnapshot.empty) {
-          const newDoc = await addDoc(collection(db, 'attendance'), {
-            employeeId: employeeId,
-            userId: employeeId,
-            date: Timestamp.fromDate(new Date(date + 'T00:00:00')),
-            inTime: type === 'IN' && !isStatus ? newValue : '',
-            outTime: type === 'OUT' && !isStatus ? newValue : '',
-            status: isStatus ? newValue.toUpperCase() : '',
-            remarks: '',
-            createdAt: Timestamp.now(),
-          });
-          console.log('Created new doc:', newDoc.id);
-        } else {
-          const docRef = doc(db, 'attendance', querySnapshot.docs[0].id);
-          const existingData = querySnapshot.docs[0].data();
-          console.log('Updating existing doc:', querySnapshot.docs[0].id, existingData);
-
-          if (type === 'IN') {
-            await updateDoc(docRef, {
-              inTime: isStatus ? '' : newValue,
-              status: isStatus ? newValue.toUpperCase() : existingData.status || '',
-            });
-          } else if (type === 'OUT') {
-            await updateDoc(docRef, {
-              outTime: isStatus ? '' : newValue,
-              status: isStatus ? newValue.toUpperCase() : existingData.status || '',
-            });
-          } else {
-            await updateDoc(docRef, {
-              status: newValue.toUpperCase(),
-            });
-          }
-        }
-
-        setEditingCell(null);
-        setEditedValue('');
-        alert('Attendance updated successfully');
-
-        // Update local state immediately to reflect the change
-        setAttendance(prevAttendance => {
-          return prevAttendance.map(att => {
-            if (att.employeeId === employeeId && att.date === date) {
-              const updated = { ...att };
-              if (type === 'IN') {
-                updated.inTime = isStatus ? '' : newValue;
-                if (isStatus) updated.status = newValue.toUpperCase();
-              } else if (type === 'OUT') {
-                updated.outTime = isStatus ? '' : newValue;
-                if (isStatus) updated.status = newValue.toUpperCase();
-              } else {
-                updated.status = newValue.toUpperCase();
-              }
-              console.log('Updated local attendance record:', updated);
-              return updated;
-            }
-            return att;
-          });
-        });
-      } catch (error) {
-        console.error('Error saving attendance:', error);
-        alert('Error saving attendance');
-      } finally {
-        setSaving(false);
-      }
-    } else {
-      // Add to pending changes
-      const existingIndex = pendingChanges.findIndex(
-        c => c.employeeId === employeeId && c.date === date && c.type === type
-      );
-
-      if (existingIndex >= 0) {
-        const updated = [...pendingChanges];
-        updated[existingIndex] = { employeeId, date, type, value: newValue };
-        setPendingChanges(updated);
-      } else {
-        setPendingChanges([...pendingChanges, { employeeId, date, type, value: newValue }]);
-      }
-
-      setEditingCell(null);
-      setEditedValue('');
-    }
-  };
-
-  const handleSaveAllChanges = async () => {
-    if (pendingChanges.length === 0) {
-      alert('No pending changes to save');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      for (const change of pendingChanges) {
-        const { employeeId, date, type, value } = change;
-        const employee = employees.find(e => e.userId === employeeId);
-        if (!employee) continue;
-
-        const q = query(
-          collection(db, 'attendance'),
-          where('employeeId', '==', employeeId),
-          where('date', '==', Timestamp.fromDate(new Date(date + 'T00:00:00')))
-        );
-        const querySnapshot = await getDocs(q);
-
-        const isStatus = STATUS_CODES.includes(value.toUpperCase() as StatusCode);
-
-        if (querySnapshot.empty) {
-          await addDoc(collection(db, 'attendance'), {
-            employeeId: employeeId,
-            userId: employeeId,
-            date: Timestamp.fromDate(new Date(date)),
-            inTime: type === 'IN' && !isStatus ? value : '',
-            outTime: type === 'OUT' && !isStatus ? value : '',
-            status: isStatus ? value.toUpperCase() : '',
-            remarks: '',
-            createdAt: Timestamp.now(),
-          });
-        } else {
-          const docRef = doc(db, 'attendance', querySnapshot.docs[0].id);
-          const existingData = querySnapshot.docs[0].data();
-
-          if (type === 'IN') {
-            await updateDoc(docRef, {
-              inTime: isStatus ? '' : value,
-              status: isStatus ? value.toUpperCase() : existingData.status || '',
-            });
-          } else if (type === 'OUT') {
-            await updateDoc(docRef, {
-              outTime: isStatus ? '' : value,
-              status: isStatus ? value.toUpperCase() : existingData.status || '',
-            });
-          } else {
-            await updateDoc(docRef, {
-              status: value.toUpperCase(),
-            });
-          }
-        }
-      }
-
-      setPendingChanges([]);
-      alert(`${pendingChanges.length} attendance records updated successfully`);
-    } catch (error) {
-      console.error('Error saving all changes:', error);
-      alert('Error saving all changes');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   // Map Firestore data to Excel export structure
   function mapToExportFormat(employees: Employee[]): StaffAttendance[] {
@@ -803,7 +592,6 @@ export default function MonthlyAttendanceExcel() {
               ))}
 
               <th colSpan={2}>Attendance Summary</th>
-              <th colSpan={STATUS_CODES.length + 1}>Status Summary</th>
             </tr>
 
             <tr className="date-row">
@@ -821,11 +609,6 @@ export default function MonthlyAttendanceExcel() {
 
               <th rowSpan={2}>Present Days</th>
               <th rowSpan={2}>Fridays</th>
-
-              {STATUS_CODES.map((code) => (
-                <th rowSpan={2} key={code}>{code}</th>
-              ))}
-
               <th rowSpan={2}>Remarks</th>
             </tr>
 
@@ -857,78 +640,15 @@ export default function MonthlyAttendanceExcel() {
                       employee, date.date, "OUT"
                     );
 
-                    const isEditingIn = editingCell?.employeeId === employee.userId && editingCell?.date === date.date && editingCell?.type === 'IN';
-                    const isEditingOut = editingCell?.employeeId === employee.userId && editingCell?.date === date.date && editingCell?.type === 'OUT';
-
                     return (
                       <React.Fragment key={date.date}>
                         <td className={
                           isStatus(inValue) ? "status-cell" : ""
                         }>
-                          {isEditingIn ? (
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                value={editedValue}
-                                onChange={(e) => setEditedValue(e.target.value)}
-                                className="w-16 px-1 py-0.5 border border-gray-300 rounded text-xs"
-                                autoFocus
-                              />
-                              <button
-                                onClick={() => handleSaveCell(true)}
-                                disabled={saving}
-                                className="text-green-600 hover:text-green-700"
-                              >
-                                <Save size={14} />
-                              </button>
-                              <button
-                                onClick={handleCancelEdit}
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1 group">
-                              <span className="cursor-pointer hover:bg-gray-100 px-1 rounded" onClick={() => handleEditCell(employee.userId, date.date, 'IN', inValue)}>
-                                {inValue}
-                              </span>
-                              <Edit2 size={12} className="opacity-0 group-hover:opacity-100 text-gray-400 cursor-pointer" onClick={() => handleEditCell(employee.userId, date.date, 'IN', inValue)} />
-                            </div>
-                          )}
+                          {inValue}
                         </td>
                         <td>
-                          {isEditingOut ? (
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                value={editedValue}
-                                onChange={(e) => setEditedValue(e.target.value)}
-                                className="w-16 px-1 py-0.5 border border-gray-300 rounded text-xs"
-                                autoFocus
-                              />
-                              <button
-                                onClick={() => handleSaveCell(true)}
-                                disabled={saving}
-                                className="text-green-600 hover:text-green-700"
-                              >
-                                <Save size={14} />
-                              </button>
-                              <button
-                                onClick={handleCancelEdit}
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1 group">
-                              <span className="cursor-pointer hover:bg-gray-100 px-1 rounded" onClick={() => handleEditCell(employee.userId, date.date, 'OUT', outValue)}>
-                                {outValue}
-                              </span>
-                              <Edit2 size={12} className="opacity-0 group-hover:opacity-100 text-gray-400 cursor-pointer" onClick={() => handleEditCell(employee.userId, date.date, 'OUT', outValue)} />
-                            </div>
-                          )}
+                          {outValue}
                         </td>
                       </React.Fragment>
                     );
@@ -940,13 +660,6 @@ export default function MonthlyAttendanceExcel() {
                   <td className="summary-cell">
                     {summary.fridays}
                   </td>
-
-                  {STATUS_CODES.map((code) => (
-                    <td key={code} className="summary-cell">
-                      {summary.counts[code]}
-                    </td>
-                  ))}
-
                   <td className="remarks-cell">
                     {dates.map((date) => {
                       const record = getRecord(employee, date.date);
@@ -961,7 +674,7 @@ export default function MonthlyAttendanceExcel() {
 
             {list.length === 0 && (
               <tr>
-                <td colSpan={3 + days * 2 + 2 + STATUS_CODES.length + 1}>
+                <td colSpan={3 + days * 2 + 2 + 1}>
                   No employees found in this staff category.
                 </td>
               </tr>
@@ -1064,6 +777,14 @@ export default function MonthlyAttendanceExcel() {
             <option value="local">Local (Maldives)</option>
           </select>
 
+          <input
+            type="text"
+            placeholder="Search name or ID..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-48"
+          />
+
           <button onClick={printReport}>
             Print / Save PDF
           </button>
@@ -1072,17 +793,6 @@ export default function MonthlyAttendanceExcel() {
             <Download size={18} />
             Download Excel
           </button>
-
-          {pendingChanges.length > 0 && (
-            <button
-              onClick={handleSaveAllChanges}
-              disabled={saving}
-              className="bg-green-600 text-white hover:bg-green-700"
-            >
-              <Save size={18} />
-              Save All ({pendingChanges.length})
-            </button>
-          )}
         </div>
       </div>
 

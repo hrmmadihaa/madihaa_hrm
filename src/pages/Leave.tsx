@@ -1039,6 +1039,22 @@ export const Leave = () => {
         const startDate = new Date(year, month - 1, day);
         const endDate = new Date(year, month - 1, day);
 
+        // Validate for overlapping leaves before creating
+        const validationErrors = await validateLeaveRequest({
+          employeeId: leave.matchedEmployeeId,
+          type: leave.mappedType,
+          startDate: startDate,
+          endDate: endDate,
+          days: leave.days || 1,
+          reason: `Imported from Excel Summary (${leave.leaveType})`,
+        });
+        
+        if (validationErrors.length > 0) {
+          console.log(`Skipping overlapping leave for ${leave.employeeName}:`, validationErrors);
+          errorCount++;
+          continue;
+        }
+
         await createLeaveRequest({
           employeeId: leave.matchedEmployeeId,
           type: leave.mappedType,
@@ -1095,6 +1111,22 @@ export const Leave = () => {
             const [endYear, endMonth, endDay] = leave.endDate.split('-').map(Number);
             const startDate = new Date(startYear, startMonth - 1, startDay);
             const endDate = new Date(endYear, endMonth - 1, endDay);
+
+            // Validate for overlapping leaves before creating
+            const validationErrors = await validateLeaveRequest({
+              employeeId: empId,
+              type: leave.type,
+              startDate: startDate,
+              endDate: endDate,
+              days: leave.days,
+              reason: `Imported from Excel (${leave.type})`,
+            });
+            
+            if (validationErrors.length > 0) {
+              console.log(`Skipping overlapping leave for ${group.employeeId}:`, validationErrors);
+              errorCount++;
+              continue;
+            }
 
             await createLeaveRequest({
               employeeId: empId,

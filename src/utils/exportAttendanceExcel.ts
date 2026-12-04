@@ -362,7 +362,8 @@ export async function exportMonthlyAttendanceExcel({
       const col = 4 + i;
       const day = otDays[i].day;
       const date = otDays[i].date;
-      const dateLabel = `${String(day).padStart(2, "0")} ${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const dateLabel = `${String(day).padStart(2, "0")} ${monthNames[date.getMonth()]} ${date.getFullYear()}`;
 
       sheet.getCell(dateRow, col).value = dateLabel;
     }

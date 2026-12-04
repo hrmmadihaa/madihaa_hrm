@@ -410,7 +410,7 @@ export const Disciplinary = () => {
         
         <!-- Date and Recipient -->
         <div style="margin-bottom: 40px;">
-          <p style="margin: 5px 0; font-size: 12px;"><strong>Date:</strong> ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
+          <p style="margin: 5px 0; font-size: 12px;"><strong>Date:</strong> ${formatDate(new Date())}</p>
           <p style="margin: 15px 0 5px 0; font-size: 12px;"><strong>To:</strong></p>
           <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">${punctualityData.employeeName}</p>
           <p style="margin: 5px 0; margin-left: 20px; font-size: 12px;">${punctualityData.designation}</p>

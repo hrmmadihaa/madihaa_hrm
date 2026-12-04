@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Calendar, Clock, RefreshCw, Download, ArrowRight, ArrowLeft, Upload, MapPin, Edit2, Save, X, Printer, FileSpreadsheet } from 'lucide-react';
+import { Calendar, Clock, RefreshCw, Download, ArrowRight, ArrowLeft, Upload, MapPin, Edit2, X, Printer, FileSpreadsheet } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { ExportButton } from '../components/ExportButton';
@@ -41,7 +41,6 @@ export const Attendance = () => {
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editedFirstPunch, setEditedFirstPunch] = useState('');
   const [editedLastPunch, setEditedLastPunch] = useState('');
-  const [saving, setSaving] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const [activeTab, setActiveTab] = useState<'upload' | 'history' | 'late_report'>('upload');
   const [firebaseAttendance, setFirebaseAttendance] = useState<any[]>([]);
@@ -1702,83 +1701,6 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
     setEditedLastPunch('');
   };
 
-  const handleSaveRow = async (emp: any) => {
-    if (!emp.employeeId) {
-      alert('Employee ID not found');
-      return;
-    }
-
-    try {
-      setSaving(true);
-
-      // Parse the edited dates
-      const firstPunchDate = editedFirstPunch ? new Date(editedFirstPunch) : emp.firstPunch;
-      let lastPunchDate = editedLastPunch ? new Date(editedLastPunch) : emp.lastPunch;
-
-      // Adjust check-out date if it's before check-in (crossed midnight)
-      if (lastPunchDate && firstPunchDate && lastPunchDate.getTime() < firstPunchDate.getTime()) {
-        lastPunchDate = new Date(lastPunchDate.getTime() + (24 * 60 * 60 * 1000));
-        console.log(`Adjusted check-out time (crossed midnight): ${lastPunchDate.toISOString()}`);
-      }
-
-      // Check if attendance record exists for this employee on this date
-      const attendanceDate = emp.firstPunch ? new Date(emp.firstPunch) : new Date();
-      const startOfDay = new Date(attendanceDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(attendanceDate);
-      endOfDay.setHours(23, 59, 59, 999);
-
-      const q = query(
-        collection(db, 'attendance'),
-        where('employeeId', '==', emp.employeeId),
-        where('date', '>=', Timestamp.fromDate(startOfDay)),
-        where('date', '<=', Timestamp.fromDate(endOfDay))
-      );
-
-      const querySnapshot = await getDocs(q);
-
-      if (querySnapshot.empty) {
-        // Create new attendance record
-        await addDoc(collection(db, 'attendance'), {
-          employeeId: emp.employeeId,
-          date: Timestamp.fromDate(attendanceDate),
-          checkInTime: firstPunchDate ? Timestamp.fromDate(firstPunchDate) : null,
-          checkOutTime: lastPunchDate ? Timestamp.fromDate(lastPunchDate) : null,
-          checkInMethod: 'web',
-          status: 'present',
-          lateArrival: emp.isLate || false,
-        });
-      } else {
-        // Update existing attendance record
-        const docId = querySnapshot.docs[0].id;
-        await updateDoc(doc(db, 'attendance', docId), {
-          checkInTime: firstPunchDate ? Timestamp.fromDate(firstPunchDate) : null,
-          checkOutTime: lastPunchDate ? Timestamp.fromDate(lastPunchDate) : null,
-          lateArrival: emp.isLate || false,
-        });
-      }
-
-      // Update local state
-      setAttendanceData(prevData =>
-        prevData.map(item =>
-          item.empId === emp.empId
-            ? { ...item, firstPunch: firstPunchDate, lastPunch: lastPunchDate }
-            : item
-        )
-      );
-
-      setEditingRow(null);
-      setEditedFirstPunch('');
-      setEditedLastPunch('');
-      alert('Attendance saved successfully');
-    } catch (error) {
-      console.error('Error saving attendance:', error);
-      alert('Failed to save attendance');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleSaveAllToFirebase = async () => {
     console.log(`[Save to Firebase] Starting save for ${attendanceData.length} records`);
     console.log(`[Save to Firebase] Upload type: ${uploadType}`);
@@ -2604,32 +2526,22 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                             {can(PERMISSIONS.ATTENDANCE_EDIT) && (
                               <>
                                 {editingRow === emp.empId ? (
-                                  <>
-                                    <button
-                                      onClick={() => handleSaveRow(emp.empId)}
-                                      disabled={saving}
-                                      className="px-3 py-2 bg-green-600 text-white rounded-lg text-sm flex items-center gap-1"
-                                    >
-                                      <Save className="w-4 h-4" />
-                                      Save
-                                    </button>
-                                    <button
-                                  onClick={handleCancelEdit}
-                                  className="px-3 py-2 bg-secondary-600 text-white rounded-lg text-sm flex items-center gap-1"
-                                >
-                                  <X className="w-4 h-4" />
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                onClick={() => handleEditRow(emp.empId, emp.firstPunch, emp.lastPunch)}
-                                className="px-3 py-2 bg-primary-600 text-white rounded-lg text-sm flex items-center gap-1"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                                Edit
-                              </button>
-                            )}
+                                  <button
+                                    onClick={handleCancelEdit}
+                                    className="px-3 py-2 bg-secondary-600 text-white rounded-lg text-sm flex items-center gap-1"
+                                  >
+                                    <X className="w-4 h-4" />
+                                    Cancel
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => handleEditRow(emp.empId, emp.firstPunch, emp.lastPunch)}
+                                    className="px-3 py-2 bg-primary-600 text-white rounded-lg text-sm flex items-center gap-1"
+                                  >
+                                    <Edit2 className="w-4 h-4" />
+                                    Edit
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -2692,23 +2604,13 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                               <td className="py-3 px-4 text-sm text-secondary-900">{emp.totalPunches}</td>
                               <td className="py-3 px-4 text-sm">
                                 {editingRow === emp.empId ? (
-                                  <div className="flex gap-2">
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => handleSaveRow(emp)}
-                                      loading={saving}
-                                    >
-                                      <Save className="w-4 h-4" />
-                                    </Button>
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={handleCancelEdit}
-                                    >
-                                      <X className="w-4 h-4" />
-                                    </Button>
-                                  </div>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={handleCancelEdit}
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </Button>
                                 ) : (
                                   <Button
                                     variant="secondary"

@@ -135,7 +135,7 @@ Deduction Details:
 - Amount: ${deduction.amount.toFixed(2)} ${deduction.type === 'percentage' ? '%' : 'MVR'}
 - Type: ${deduction.type === 'fixed' ? 'Fixed Amount' : 'Percentage of Salary'}
 ${deduction.isRecurring ? `- Recurring: Yes (${deduction.numberOfMonths || 'N/A'} months)` : '- Recurring: No'}
-${deduction.month && deduction.year ? `- Period: Starting ${new Date(deduction.year, deduction.month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : ''}
+${deduction.month && deduction.year ? `- Period: Starting ${formatDate(new Date(deduction.year, deduction.month - 1))}` : ''}
 ${deduction.reason ? `- Reason: ${deduction.reason}` : ''}
 
 ${deduction.isRecurring 

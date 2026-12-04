@@ -168,7 +168,8 @@ export const LeaveHistory = ({ employee, onPrev, onNext }: LeaveHistoryProps) =>
 
   const formatDateWithDay = (date: Date) => {
     const d = new Date(date);
-    const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = dayNames[d.getDay()];
     const dateStr = formatDate(d);
     return `${dateStr} (${dayName})`;
   };

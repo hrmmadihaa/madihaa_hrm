@@ -486,7 +486,7 @@ export const Dashboard = () => {
               documentType: label,
               daysRemaining: daysUntilExpiry,
               employeeId: emp.employeeId,
-              expiryMonth: expDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+              expiryMonth: formatDate(expDate)
             });
           }
         }

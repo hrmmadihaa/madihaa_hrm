@@ -158,12 +158,19 @@ const firestoreToEmployee = (doc: any): Employee => {
     salary: data.salary,
     slot: data.slot,
     qtaPaid: data.qtaPaid,
+    qtaExpDate: timestampToDate(data.qtaExpDate),
+    quotaStatus: data.quotaStatus,
     sn: data.sn,
     sortOrder: data.sortOrder,
     biometricFingerprintUpdated: timestampToDate(data.biometricFingerprintUpdated),
     medProvider: data.medProvider,
     medPolicyNo: data.medPolicyNo,
     insuranceProvider: data.insuranceProvider,
+    visaCancellation: data.visaCancellation ? {
+      ...data.visaCancellation,
+      submittedDate: timestampToDate(data.visaCancellation.submittedDate),
+      cancelledAt: timestampToDate(data.visaCancellation.cancelledAt)
+    } : undefined,
   };
 };
 
