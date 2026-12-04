@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../components/ui/Button';
-import { Plus, Search, FileText } from 'lucide-react';
+import { Plus, Search, FileText, Download } from 'lucide-react';
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useNavigate } from 'react-router-dom';
 import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
+import { exportRecruitmentReport } from '../utils/exportRecruitmentExcel';
 
 interface Candidate {
   id: string;
@@ -69,6 +70,7 @@ interface Candidate {
   departure_airport?: string;
   arrival_airport?: string;
   arrival_notification_sent?: boolean;
+  agent_name?: string;
 }
 
 const STAGES = [
@@ -104,7 +106,21 @@ export const RecruitmentPipeline: React.FC = () => {
   const [selectedStage, setSelectedStage] = useState('all');
   const [showWorkPermitModal, setShowWorkPermitModal] = useState(false);
   const [showFlightDetailsModal, setShowFlightDetailsModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [pendingStageChange, setPendingStageChange] = useState<{ candidate: Candidate; newStage: string } | null>(null);
+
+  const [selectedColumns, setSelectedColumns] = useState<string[]>([
+    'Name', 'Position', 'Nationality', 'Stage', 'Arrival Date', 'Arrival Time', 'Agent Name'
+  ]);
+
+  const ALL_COLUMNS = [
+    'EMP ID', 'Name', 'Position', 'Department', 'Nationality', 'Stage', 'Status',
+    'Salary', 'Phone', 'Email', 'Passport No', 'Passport Issue Date', 'Passport Expiry Date',
+    'Work Permit No', 'Work Permit Expiry', 'Date of Joining', 'LOA Status',
+    'Work Permit Ref No', 'New Work Permit', 'Submitted Date', 'Slot Number', 'eGov Link',
+    'Flight Number', 'Flight Date', 'Flight Time', 'Arrival Date', 'Arrival Time',
+    'Departure Airport', 'Arrival Airport', 'Agent Name', 'Created Date', 'Last Updated', 'Onboarding Date'
+  ];
 
   const [formData, setFormData] = useState({
     Name: '',
@@ -151,7 +167,8 @@ export const RecruitmentPipeline: React.FC = () => {
     arrival_date: '',
     arrival_time: '',
     departure_airport: '',
-    arrival_airport: ''
+    arrival_airport: '',
+    agent_name: ''
   });
 
   useEffect(() => {
@@ -522,7 +539,8 @@ export const RecruitmentPipeline: React.FC = () => {
       arrival_date: candidate.arrival_date || '',
       arrival_time: candidate.arrival_time || '',
       departure_airport: candidate.departure_airport || '',
-      arrival_airport: candidate.arrival_airport || ''
+      arrival_airport: candidate.arrival_airport || '',
+      agent_name: candidate.agent_name || ''
     });
     setShowModal(true);
   };
@@ -570,7 +588,8 @@ export const RecruitmentPipeline: React.FC = () => {
       arrival_date: '',
       arrival_time: '',
       departure_airport: '',
-      arrival_airport: ''
+      arrival_airport: '',
+      agent_name: ''
     });
   };
 
@@ -944,7 +963,12 @@ export const RecruitmentPipeline: React.FC = () => {
             <Plus className="w-4 h-4 mr-2" />
             Add Candidate
           </Button>
-          
+
+          <Button onClick={() => setShowExportModal(true)} variant="secondary">
+            <Download className="w-4 h-4 mr-2" />
+            Export Report
+          </Button>
+
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
             <input
@@ -1249,6 +1273,16 @@ export const RecruitmentPipeline: React.FC = () => {
                     value={formData.POSITION}
                     onChange={(e) => setFormData({ ...formData, POSITION: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Agent Name</label>
+                  <input
+                    type="text"
+                    value={formData.agent_name}
+                    onChange={(e) => setFormData({ ...formData, agent_name: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                    placeholder="Recruiter/Agent name"
                   />
                 </div>
                 <div>
@@ -1763,6 +1797,211 @@ export const RecruitmentPipeline: React.FC = () => {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Export Column Selection Modal */}
+      {showExportModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="flex justify-between items-center p-4 border-b">
+              <h2 className="text-xl font-bold">Select Columns to Export</h2>
+              <button onClick={() => setShowExportModal(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="flex flex-1 overflow-hidden">
+              {/* Column Selection */}
+              <div className="w-1/3 p-4 border-r overflow-y-auto">
+                <div className="mb-3">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setSelectedColumns(ALL_COLUMNS)}
+                    className="w-full text-sm"
+                  >
+                    Select All
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {ALL_COLUMNS.map(column => (
+                    <label key={column} className="flex items-center space-x-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedColumns.includes(column)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedColumns([...selectedColumns, column]);
+                          } else {
+                            setSelectedColumns(selectedColumns.filter(c => c !== column));
+                          }
+                        }}
+                        className="w-4 h-4 text-blue-600 rounded"
+                      />
+                      <span className="text-sm">{column}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Data Preview */}
+              <div className="flex-1 p-4 overflow-hidden flex flex-col">
+                <h3 className="text-sm font-semibold mb-3 text-gray-600">
+                  Preview ({filteredCandidates.length} candidates)
+                </h3>
+                <div className="flex-1 overflow-auto border rounded">
+                  <table className="w-full text-xs">
+                    <thead className="bg-gray-50 sticky top-0">
+                      <tr>
+                        <th className="px-2 py-2 text-left border-b font-semibold">#</th>
+                        {selectedColumns.map(column => (
+                          <th key={column} className="px-2 py-2 text-left border-b font-semibold whitespace-nowrap">
+                            {column}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...filteredCandidates].sort((a, b) => {
+                        const stageOrder = [
+                          'cv_received',
+                          'shortlisted',
+                          'interview_scheduled',
+                          'interview_completed',
+                          'offer_sent',
+                          'offer_signed',
+                          'work_permit_applied',
+                          'payment_pending',
+                          'payment_completed',
+                          'entry_pass_pending',
+                          'entry_pass_received',
+                          'ticket_purchased',
+                          'ticket_approved',
+                          'departed',
+                          'van_arranged',
+                          'airport_pickup',
+                          'arrived',
+                          'onboarded'
+                        ];
+
+                        // First sort by arrival date (earliest first)
+                        if (a.arrival_date && b.arrival_date) {
+                          const dateA = new Date(a.arrival_date);
+                          const dateB = new Date(b.arrival_date);
+                          if (dateA.getTime() !== dateB.getTime()) {
+                            return dateA.getTime() - dateB.getTime();
+                          }
+                        } else if (a.arrival_date && !b.arrival_date) {
+                          return -1;
+                        } else if (!a.arrival_date && b.arrival_date) {
+                          return 1;
+                        }
+
+                        // If arrival dates are same or both missing, sort by stage order
+                        const stageIndexA = stageOrder.indexOf(a.stage);
+                        const stageIndexB = stageOrder.indexOf(b.stage);
+                        return stageIndexA - stageIndexB;
+                      }).slice(0, 50).map((candidate, index) => (
+                        <tr key={candidate.id} className="hover:bg-gray-50">
+                          <td className="px-2 py-1 border-b">{index + 1}</td>
+                          {selectedColumns.map(column => {
+                            const columnMap: Record<string, keyof Candidate> = {
+                              'EMP ID': 'EMP ID',
+                              'Name': 'Name',
+                              'Position': 'POSITION',
+                              'Department': 'department',
+                              'Nationality': 'Nationality',
+                              'Stage': 'stage',
+                              'Status': 'status',
+                              'Salary': 'salary',
+                              'Phone': 'phone',
+                              'Email': 'email',
+                              'Passport No': 'passport_no',
+                              'Passport Issue Date': 'passport_issue_date',
+                              'Passport Expiry Date': 'passport_expiry_date',
+                              'Work Permit No': 'work_permit_number',
+                              'Work Permit Expiry': 'work_permit_expiry',
+                              'Date of Joining': 'date_of_joining',
+                              'LOA Status': 'loa_status',
+                              'Work Permit Ref No': 'expat_reference_number',
+                              'New Work Permit': 'new_work_permit',
+                              'Submitted Date': 'submitted_date',
+                              'Slot Number': 'slot_number',
+                              'eGov Link': 'egov_link',
+                              'Flight Number': 'flight_number',
+                              'Flight Date': 'flight_date',
+                              'Flight Time': 'flight_time',
+                              'Arrival Date': 'arrival_date',
+                              'Arrival Time': 'arrival_time',
+                              'Departure Airport': 'departure_airport',
+                              'Arrival Airport': 'arrival_airport',
+                              'Agent Name': 'agent_name',
+                              'Created Date': 'created_date',
+                              'Last Updated': 'last_updated',
+                              'Onboarding Date': 'onboarding_date'
+                            };
+                            const key = columnMap[column];
+                            let value = candidate[key] || '';
+                            if (column === 'Stage' && value) {
+                              const STAGE_LABELS: Record<string, string> = {
+                                'cv_received': 'CV Received',
+                                'shortlisted': 'Shortlisted',
+                                'interview_scheduled': 'Interview Scheduled',
+                                'interview_completed': 'Interview Completed',
+                                'offer_sent': 'Offer Letter Sent',
+                                'offer_signed': 'Offer Signed',
+                                'work_permit_applied': 'Work Permit Applied',
+                                'payment_pending': 'Payment Pending',
+                                'payment_completed': 'Payment Completed',
+                                'entry_pass_pending': 'Entry Pass Pending',
+                                'entry_pass_received': 'Entry Pass Received',
+                                'ticket_purchased': 'Ticket Purchased',
+                                'ticket_approved': 'Ticket Approved',
+                                'departed': 'Departed',
+                                'van_arranged': 'Van Arranged',
+                                'airport_pickup': 'Airport Pickup',
+                                'arrived': 'Arrived',
+                                'onboarded': 'Added to Directory'
+                              };
+                              value = STAGE_LABELS[value as string] || value;
+                            }
+                            return (
+                              <td key={column} className="px-2 py-1 border-b whitespace-nowrap max-w-[150px] overflow-hidden text-ellipsis">
+                                {String(value)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                      {filteredCandidates.length > 50 && (
+                        <tr>
+                          <td colSpan={selectedColumns.length + 1} className="px-2 py-2 text-center text-gray-500 border-b">
+                            ... and {filteredCandidates.length - 50} more candidates
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 p-4 border-t bg-gray-50">
+              <Button
+                variant="secondary"
+                onClick={() => setShowExportModal(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  exportRecruitmentReport(filteredCandidates, selectedColumns);
+                  setShowExportModal(false);
+                }}
+                disabled={selectedColumns.length === 0}
+              >
+                Export ({selectedColumns.length} columns, {filteredCandidates.length} candidates)
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 /**
- * Format a date to DD MMM YYYY format (e.g., 15 Jan 2026)
+ * Format a date to DD MMMM YYYY format (e.g., 18 March 2025)
  */
 export const formatDate = (date: Date | string | any | undefined | null): string => {
   if (!date) return '';
@@ -20,7 +20,7 @@ export const formatDate = (date: Date | string | any | undefined | null): string
   if (isNaN(d.getTime())) return '';
 
   const day = String(d.getDate()).padStart(2, '0');
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const month = monthNames[d.getMonth()];
   const year = d.getFullYear();
 
@@ -28,7 +28,7 @@ export const formatDate = (date: Date | string | any | undefined | null): string
 };
 
 /**
- * Format a date with time to DD MMM YYYY HH:mm format (e.g., 15 Jan 2026 14:30)
+ * Format a date with time to DD MMMM YYYY HH:mm format (e.g., 18 March 2025 14:30)
  */
 export const formatDateTime = (date: Date | string | any | undefined | null): string => {
   if (!date) return '';
@@ -49,7 +49,7 @@ export const formatDateTime = (date: Date | string | any | undefined | null): st
   if (isNaN(d.getTime())) return '';
 
   const day = String(d.getDate()).padStart(2, '0');
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const month = monthNames[d.getMonth()];
   const year = d.getFullYear();
   const hours = String(d.getHours()).padStart(2, '0');
