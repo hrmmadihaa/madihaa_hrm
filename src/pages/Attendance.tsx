@@ -1691,8 +1691,8 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
 
   const handleEditRow = (empId: string, firstPunch: Date | null, lastPunch: Date | null) => {
     setEditingRow(empId);
-    setEditedFirstPunch(firstPunch ? new Date(firstPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-    setEditedLastPunch(lastPunch ? new Date(lastPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+    setEditedFirstPunch(firstPunch ? new Date(firstPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+    setEditedLastPunch(lastPunch ? new Date(lastPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
   };
 
   const handleCancelEdit = () => {
@@ -2494,10 +2494,10 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                                     value={editedFirstPunch}
                                     onChange={(e) => setEditedFirstPunch(e.target.value)}
                                     className="w-full px-2 py-1 border border-secondary-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 text-xs"
-                                    placeholder="DD/MM/YYYY HH:mm"
+                                    placeholder="HH:mm"
                                   />
                                 ) : (
-                                  emp.firstPunch ? new Date(emp.firstPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A'
+                                  emp.firstPunch ? new Date(emp.firstPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A'
                                 )}
                               </span>
                             </div>
@@ -2510,10 +2510,10 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                                     value={editedLastPunch}
                                     onChange={(e) => setEditedLastPunch(e.target.value)}
                                     className="w-full px-2 py-1 border border-secondary-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 text-xs"
-                                    placeholder="DD/MM/YYYY HH:mm"
+                                    placeholder="HH:mm"
                                   />
                                 ) : (
-                                  emp.lastPunch ? new Date(emp.lastPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'Missing'
+                                  emp.lastPunch ? new Date(emp.lastPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Missing'
                                 )}
                               </span>
                             </div>
@@ -2579,11 +2579,11 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                                     value={editedFirstPunch}
                                     onChange={(e) => setEditedFirstPunch(e.target.value)}
                                     className="w-full px-2 py-1 border border-secondary-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
-                                    placeholder="DD/MM/YYYY HH:mm"
+                                    placeholder="HH:mm"
                                   />
                                 ) : (
                                   <>
-                                    {emp.firstPunch ? new Date(emp.firstPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A'}
+                                    {emp.firstPunch ? new Date(emp.firstPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A'}
                                     {emp.isLate && <span className="ml-2 text-xs bg-red-100 text-red-700 px-2 py-1 rounded">Late</span>}
                                   </>
                                 )}
@@ -2595,10 +2595,10 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
                                     value={editedLastPunch}
                                     onChange={(e) => setEditedLastPunch(e.target.value)}
                                     className="w-full px-2 py-1 border border-secondary-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
-                                    placeholder="DD/MM/YYYY HH:mm"
+                                    placeholder="HH:mm"
                                   />
                                 ) : (
-                                  emp.lastPunch ? new Date(emp.lastPunch).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'Missing'
+                                  emp.lastPunch ? new Date(emp.lastPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Missing'
                                 )}
                               </td>
                               <td className="py-3 px-4 text-sm text-secondary-900">{emp.totalPunches}</td>
