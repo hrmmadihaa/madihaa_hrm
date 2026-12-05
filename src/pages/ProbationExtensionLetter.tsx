@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '../components/ui/Button';
 import { Printer, Download, Search, Save } from 'lucide-react';
 import { getEmployees } from '../lib/employees';
 import { getLeaveRequests } from '../lib/leave';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, query, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { formatDate } from '../lib/dateUtils';
 
-export const ProbationExtensionLetter: React.FC = () => {
+interface ProbationExtensionLetterProps {
+  readOnlyData?: any;
+}
+
+export const ProbationExtensionLetter: React.FC<ProbationExtensionLetterProps> = ({ readOnlyData }) => {
   const [selectedEmployee, setSelectedEmployee] = useState('');
   const [joinDate, setJoinDate] = useState('');
   const [probationEndDate, setProbationEndDate] = useState('');
   const [extensionEndDate, setExtensionEndDate] = useState('');
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(!!readOnlyData);
   const [employees, setEmployees] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSignatory, setSelectedSignatory] = useState('operation-manager');
@@ -29,12 +33,34 @@ export const ProbationExtensionLetter: React.FC = () => {
   const [editingReasoning, setEditingReasoning] = useState(false);
   const [editingDecision, setEditingDecision] = useState(false);
   const [editingNotice, setEditingNotice] = useState(false);
+  const [lateDaysCount, setLateDaysCount] = useState(0);
 
   const signatories = [
     { id: 'operation-manager', name: 'Abdul Rahman Gasim', title: 'Operation Manager' },
     { id: 'general-manager', name: 'Iqbal Mohamed', title: 'General Manager' },
     { id: 'office-manager', name: 'Hussain Mahir', title: 'Office Manager' }
   ];
+
+  // Populate data from readOnlyData if provided
+  useEffect(() => {
+    if (readOnlyData) {
+      const data = readOnlyData;
+      setSelectedEmployee(data.employeeId || '');
+      setJoinDate(data.joinDate || '');
+      setProbationEndDate(data.probationEndDate || '');
+      setExtensionEndDate(data.extensionEndDate || '');
+      setAbsencesCount(data.absencesCount || 0);
+      setSickLeavesCount(data.sickLeavesCount || 0);
+      setEmergencyLeavesCount(data.emergencyLeavesCount || 0);
+      setAttendancePercentage(data.attendancePercentage || 0);
+      setLateDaysCount(data.lateDaysCount || 0);
+      setSelectedSignatory(data.signatoryId || 'operation-manager');
+      setCustomSummary(data.customSummary || '');
+      setCustomReasoning(data.customReasoning || '');
+      setCustomDecision(data.customDecision || '');
+      setCustomNotice(data.customNotice || '');
+    }
+  }, [readOnlyData]);
 
   React.useEffect(() => {
     loadEmployees();
@@ -49,6 +75,102 @@ export const ProbationExtensionLetter: React.FC = () => {
   const loadLeaveRequests = async () => {
     const data = await getLeaveRequests();
     setLeaveRequests(data);
+  };
+
+  const loadPunctualityData = async (employeeId: string, joinDateStr: string) => {
+    try {
+      // Try multiple possible employee ID fields
+      const attendanceQuery = query(collection(db, 'attendance'));
+      const attendanceSnapshot = await getDocs(attendanceQuery);
+
+      const joinDate = new Date(joinDateStr);
+      joinDate.setHours(0, 0, 0, 0); // Set to start of day
+      const probationEnd = new Date(joinDate);
+      probationEnd.setMonth(probationEnd.getMonth() + 3);
+      probationEnd.setHours(23, 59, 59, 999); // Set to end of day
+
+      let lateCount = 0;
+      let totalRecords = 0;
+      let matchedRecords = 0;
+
+      attendanceSnapshot.forEach(doc => {
+        const data = doc.data();
+        totalRecords++;
+
+        // Match employee by multiple possible ID fields
+        const recordEmployeeId = String(data.employeeId || data.userId || data.empId || data.staffId || '');
+
+        if (recordEmployeeId !== employeeId) return;
+        matchedRecords++;
+
+        // Parse attendance date - try multiple possible date fields
+        let attendanceDate: Date | null = null;
+        if (data.date?.toDate) {
+          attendanceDate = data.date.toDate();
+        } else if (data.date instanceof Date) {
+          attendanceDate = data.date;
+        } else if (typeof data.date === 'string') {
+          attendanceDate = new Date(data.date);
+        } else if (data.attendanceDate?.toDate) {
+          attendanceDate = data.attendanceDate.toDate();
+        } else if (data.attendanceDate instanceof Date) {
+          attendanceDate = data.attendanceDate;
+        } else if (typeof data.attendanceDate === 'string') {
+          attendanceDate = new Date(data.attendanceDate);
+        } else if (data.createdAt?.toDate) {
+          attendanceDate = data.createdAt.toDate();
+        } else if (data.createdAt instanceof Date) {
+          attendanceDate = data.createdAt;
+        }
+
+        if (!attendanceDate || isNaN(attendanceDate.getTime())) {
+          console.log('Invalid attendance date for record:', doc.id, data.date);
+          return;
+        }
+
+        attendanceDate.setHours(0, 0, 0, 0);
+
+        // Only count late days within probation period
+        if (attendanceDate >= joinDate && attendanceDate <= probationEnd) {
+          const inTime = data.inTime || data.checkIn || data.clockIn || data.checkInTime || data.IN;
+
+          if (inTime) {
+            let timeString = '';
+            
+            // Handle different time formats
+            if (typeof inTime === 'string') {
+              timeString = inTime;
+            } else if (inTime?.toDate) {
+              // Firestore Timestamp
+              const date = inTime.toDate();
+              timeString = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+            } else if (inTime instanceof Date) {
+              timeString = inTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+            } else {
+              timeString = String(inTime);
+            }
+
+            const timeParts = timeString.split(':');
+            const hours = parseInt(timeParts[0]);
+            const minutes = parseInt(timeParts[1]) || 0;
+
+            // Consider late if after 9:00 AM
+            if (hours > 9 || (hours === 9 && minutes > 0)) {
+              lateCount++;
+              console.log('Late day found:', formatDate(attendanceDate), 'at', timeString, '(raw:', inTime, ')');
+            }
+          }
+        }
+      });
+
+      setLateDaysCount(lateCount);
+      console.log('Total attendance records:', totalRecords);
+      console.log('Matched employee records:', matchedRecords);
+      console.log('Late days count:', lateCount, 'for employee:', employeeId);
+      console.log('Probation period:', formatDate(joinDate), 'to', formatDate(probationEnd));
+    } catch (error) {
+      console.error('Error loading punctuality data:', error);
+    }
   };
 
   const handleEmployeeSelect = (employeeId: string) => {
@@ -76,6 +198,10 @@ export const ProbationExtensionLetter: React.FC = () => {
       const extensionEnd = new Date(probationEnd);
       extensionEnd.setMonth(extensionEnd.getMonth() + 1);
       setExtensionEndDate(formatDate(extensionEnd));
+
+      // Load punctuality data
+      const employeeIdForAttendance = employee?.employeeId || employee?.userId || employee?.staffId || employeeId;
+      loadPunctualityData(employeeIdForAttendance, formatDate(joinDate));
     }
 
     // Fetch absences and sick leaves for this employee
@@ -158,7 +284,7 @@ export const ProbationExtensionLetter: React.FC = () => {
     <div className="p-6">
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900">Probation Extension Letter</h1>
-        <p className="text-gray-600 mt-2">Generate official letters for employees whose probation is being extended by 1 month before extending to a 1-year contract</p>
+        <p className="text-gray-600 mt-2">Generate official letters for employees whose probation is being extended to a specific date before extending to a 1-year contract</p>
       </div>
 
       {!showPreview ? (
@@ -367,7 +493,7 @@ export const ProbationExtensionLetter: React.FC = () => {
               <p>Dear {selectedEmployeeData?.fullName?.split(' ')[0] || 'Employee'},</p>
 
               <p>
-                This letter serves as formal notification that Madihaa Pvt Ltd has decided to extend your probationary period by one additional month before considering you for a one-year employment contract.
+                This letter serves as formal notification that Madihaa Pvt Ltd has decided to extend your probationary period until {extensionEndDate ? formatDate(new Date(extensionEndDate)) : 'the extended date'} before considering you for a one-year employment contract.
               </p>
 
               <p>
@@ -381,7 +507,7 @@ export const ProbationExtensionLetter: React.FC = () => {
                 <strong>Leave Record Summary:</strong><br />
                 {editingSummary ? (
                   <textarea
-                    value={customSummary || `Attendance During Probation: ${attendancePercentage}%\n${sickLeavesCount > 0 ? `Sick Leaves Taken: ${sickLeavesCount} days\n` : ''}${emergencyLeavesCount > 0 ? `Emergency Leaves Taken: ${emergencyLeavesCount} days\n` : ''}${absencesCount > 0 ? `Unapproved Absences: ${absencesCount} days\n` : ''}${sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 ? 'No significant leave records during probation period' : ''}`}
+                    value={customSummary || `Attendance During Probation: ${attendancePercentage}%\n${sickLeavesCount > 0 ? `Sick Leaves Taken: ${sickLeavesCount} days\n` : ''}${emergencyLeavesCount > 0 ? `Emergency Leaves Taken: ${emergencyLeavesCount} days\n` : ''}${absencesCount > 0 ? `Unapproved Absences: ${absencesCount} days\n` : ''}${lateDaysCount > 0 ? `Late Arrivals: ${lateDaysCount} days\n` : ''}${sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 && lateDaysCount === 0 ? 'No significant leave records during probation period' : ''}`}
                     onChange={(e) => setCustomSummary(e.target.value)}
                     className="w-full border border-gray-300 rounded p-2 text-xs mt-1 no-print"
                     rows={4}
@@ -394,7 +520,8 @@ export const ProbationExtensionLetter: React.FC = () => {
                       {sickLeavesCount > 0 && <>Sick Leaves Taken: {sickLeavesCount} days<br /></>}
                       {emergencyLeavesCount > 0 && <>Emergency Leaves Taken: {emergencyLeavesCount} days<br /></>}
                       {absencesCount > 0 && <>Unapproved Absences: {absencesCount} days<br /></>}
-                      {sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 && <>No significant leave records during probation period</>}
+                      Late Arrivals: {lateDaysCount} days<br />
+                      {sickLeavesCount === 0 && emergencyLeavesCount === 0 && absencesCount === 0 && lateDaysCount === 0 && <>No significant leave records during probation period</>}
                     </>
                   )}
                 </div>

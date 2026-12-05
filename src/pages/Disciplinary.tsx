@@ -24,7 +24,7 @@ import {
   deletePromotionLetter,
   type PromotionLetter 
 } from '../lib/promotionLetters';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { DisciplinaryAction, DisciplinaryType, DisciplinarySeverity, DisciplinaryStatus, Employee } from '../types';
 import { logActivity } from '../lib/activityLog';
@@ -32,6 +32,7 @@ import { formatDate } from '../lib/dateUtils';
 import { useAuth } from '../contexts/AuthContext';
 import { hasPermission } from '../lib/permissions';
 import { PERMISSIONS } from '../lib/permissions';
+import { ProbationExtensionLetter } from './ProbationExtensionLetter';
 
 export const Disciplinary = () => {
   const { user } = useAuth();
@@ -92,6 +93,11 @@ export const Disciplinary = () => {
   const [editingPromotionLetter, setEditingPromotionLetter] = useState<PromotionLetter | null>(null);
   const [loadingPromotionLetters, setLoadingPromotionLetters] = useState(false);
 
+  // Probation Extension Letter state
+  const [probationExtensions, setProbationExtensions] = useState<any[]>([]);
+  const [loadingProbationExtensions, setLoadingProbationExtensions] = useState(false);
+  const [viewingProbationExtension, setViewingProbationExtension] = useState<any>(null);
+
   // Check if user has permission to view disciplinary
   if (!user || !hasPermission(user.role, PERMISSIONS.DISCIPLINARY_VIEW)) {
     return (
@@ -123,6 +129,7 @@ export const Disciplinary = () => {
     loadData();
     loadPositionChangeLetters();
     loadPromotionLetters();
+    loadProbationExtensions();
   }, []);
 
   const loadData = async () => {
@@ -201,6 +208,30 @@ export const Disciplinary = () => {
       console.error('Error loading promotion letters:', error);
     } finally {
       setLoadingPromotionLetters(false);
+    }
+  };
+
+  const loadProbationExtensions = async () => {
+    try {
+      setLoadingProbationExtensions(true);
+      const q = query(collection(db, 'probation_extensions'));
+      const querySnapshot = await getDocs(q);
+      console.log('Probation extensions query snapshot size:', querySnapshot.size);
+      const data = querySnapshot.docs.map(doc => {
+        const docData = doc.data();
+        console.log('Probation extension doc:', doc.id, docData);
+        return {
+          id: doc.id,
+          ...docData,
+          createdAt: docData.createdAt?.toDate?.() || docData.createdAt || new Date(),
+        };
+      });
+      setProbationExtensions(data);
+      console.log('Loaded probation extensions:', data.length);
+    } catch (error) {
+      console.error('Error loading probation extensions:', error);
+    } finally {
+      setLoadingProbationExtensions(false);
     }
   };
 
@@ -1752,6 +1783,141 @@ export const Disciplinary = () => {
                   Cancel
                 </Button>
               </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Probation Extension Letters List */}
+      <Card className="mt-6">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-secondary-900">Probation Extension Letters</h2>
+            <Button onClick={loadProbationExtensions} variant="secondary" size="sm">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingProbationExtensions ? (
+            <p className="text-sm text-secondary-600">Loading...</p>
+          ) : probationExtensions.length === 0 ? (
+            <p className="text-sm text-secondary-600">No probation extension letters found.</p>
+          ) : (
+            <div className="space-y-3">
+              {probationExtensions.map((ext) => (
+                <div key={ext.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <h3 className="font-semibold text-gray-900">{ext.employeeName}</h3>
+                        <span className="text-sm text-gray-500">({ext.employeeId})</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <span className="text-gray-600">Join Date:</span>
+                          <span className="ml-2">{ext.joinDate ? formatDate(new Date(ext.joinDate.seconds ? ext.joinDate.seconds * 1000 : ext.joinDate)) : 'N/A'}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Probation End:</span>
+                          <span className="ml-2">{ext.probationEndDate ? formatDate(new Date(ext.probationEndDate.seconds ? ext.probationEndDate.seconds * 1000 : ext.probationEndDate)) : 'N/A'}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Extension End:</span>
+                          <span className="ml-2 font-medium text-primary-600">{ext.extensionEndDate ? formatDate(new Date(ext.extensionEndDate.seconds ? ext.extensionEndDate.seconds * 1000 : ext.extensionEndDate)) : 'N/A'}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Created:</span>
+                          <span className="ml-2">{ext.createdAt ? formatDate(new Date(ext.createdAt.seconds ? ext.createdAt.seconds * 1000 : ext.createdAt)) : 'N/A'}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Sick Leaves:</span>
+                          <span className="ml-2">{ext.sickLeavesCount || 0} days</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Absences:</span>
+                          <span className="ml-2">{ext.absencesCount || 0} days</span>
+                        </div>
+                      </div>
+                      <div className="mt-2 text-sm">
+                        <span className="text-gray-600">Signatory:</span>
+                        <span className="ml-2">{ext.signatoryName} - {ext.signatoryTitle}</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setViewingProbationExtension(ext);
+                        }}
+                      >
+                        <FileText className="w-4 h-4 mr-2" />
+                        View
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          window.location.href = '/forms-letters';
+                        }}
+                      >
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit
+                      </Button>
+                      <Button
+                        onClick={async () => {
+                          if (confirm('Are you sure you want to delete this probation extension letter?')) {
+                            await deleteDoc(doc(db, 'probation_extensions', ext.id));
+                            await logActivity(
+                              'deleted',
+                              'probation_extension',
+                              ext.employeeId,
+                              `Deleted probation extension letter for ${ext.employeeName}`
+                            );
+                            await loadProbationExtensions();
+                          }
+                        }}
+                        variant="secondary"
+                        size="sm"
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* View Probation Extension Letter Modal */}
+      {viewingProbationExtension && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-6xl my-8 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="p-6 border-b border-gray-200 flex justify-between items-center no-print">
+              <h2 className="text-xl font-bold">Probation Extension Letter - {viewingProbationExtension.employeeName}</h2>
+              <Button variant="ghost" onClick={() => setViewingProbationExtension(null)}>✕</Button>
+            </div>
+            <div className="p-6">
+              <div className="bg-gray-50 p-4 rounded-lg mb-4 no-print">
+                <h3 className="font-semibold text-gray-900 mb-2">Letter Details</h3>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div><span className="text-gray-600">Employee:</span> {viewingProbationExtension.employeeName} ({viewingProbationExtension.employeeId})</div>
+                  <div><span className="text-gray-600">Extension End Date:</span> {viewingProbationExtension.extensionEndDate ? formatDate(new Date(viewingProbationExtension.extensionEndDate.seconds ? viewingProbationExtension.extensionEndDate.seconds * 1000 : viewingProbationExtension.extensionEndDate)) : 'N/A'}</div>
+                  <div><span className="text-gray-600">Sick Leaves:</span> {viewingProbationExtension.sickLeavesCount || 0} days</div>
+                  <div><span className="text-gray-600">Absences:</span> {viewingProbationExtension.absencesCount || 0} days</div>
+                </div>
+              </div>
+              <ProbationExtensionLetter readOnlyData={viewingProbationExtension} />
             </div>
           </motion.div>
         </div>
