@@ -38,6 +38,7 @@ import { ProbationExtensionLetter } from './pages/ProbationExtensionLetter';
 import OfferLetter from './pages/OfferLetter';
 import LOAGenerator from './components/LOAGenerator';
 import MonthlyAttendanceExcel from './pages/MonthlyAttendanceExcel';
+import AttendanceHistoryReport from './pages/AttendanceHistoryReport';
 import { XpatsStaffDetails } from './pages/XpatsStaffDetails';
 import { Settlement } from './pages/Settlement';
 import StaffAttendanceReport from './pages/StaffAttendanceReport';
@@ -110,6 +111,7 @@ function App() {
             <Route path="offer-letter" element={<OfferLetter />} />
             <Route path="letter-of-appointment" element={<LOAGenerator />} />
             <Route path="monthly-attendance" element={<MonthlyAttendanceExcel />} />
+            <Route path="attendance-history-report" element={<AttendanceHistoryReport />} />
             <Route path="staff-attendance-report" element={<StaffAttendanceReport />} />
             <Route path="settlement" element={<Settlement />} />
             <Route path="users" element={<UserManagement />} />

@@ -214,6 +214,49 @@
   white-space: normal;
 }
 
+.editable-cell {
+  width: 100%;
+  min-width: 40px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.editable-cell:hover {
+  border-color: #17365d;
+  background: #f0f3f6;
+}
+
+.editable-cell:focus {
+  outline: none;
+  border-color: #17365d;
+  background: white;
+  box-shadow: 0 0 0 2px rgba(23, 54, 93, 0.1);
+}
+
+.save-message {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.save-message.success {
+  background: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.save-message.error {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
 .approval-section {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

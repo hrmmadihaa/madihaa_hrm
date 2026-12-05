@@ -228,13 +228,16 @@ export const Attendance = () => {
     try {
       const q = query(collection(db, 'attendance'));
       const querySnapshot = await getDocs(q);
-      const records = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        date: doc.data().date?.toDate(),
-        checkInTime: doc.data().checkInTime?.toDate(),
-        checkOutTime: doc.data().checkOutTime?.toDate(),
-      }));
+      const records = querySnapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          date: data.date?.toDate ? data.date.toDate() : (data.date instanceof Date ? data.date : new Date(data.date)),
+          checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : (data.checkInTime instanceof Date ? data.checkInTime : new Date(data.checkInTime)),
+          checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : (data.checkOutTime instanceof Date ? data.checkOutTime : new Date(data.checkOutTime)),
+        };
+      });
 
       // Sort by date descending
       records.sort((a, b) => b.date - a.date);
@@ -1940,6 +1943,10 @@ const processFridayAttendanceData = (rawData: any[], selectedDate: string) => {
           <Button variant="secondary" onClick={() => navigate('/monthly-attendance')} className="flex-1 sm:flex-none">
             <FileSpreadsheet className="w-5 h-5 mr-2" />
             Monthly Report
+          </Button>
+          <Button variant="secondary" onClick={() => navigate('/attendance-history-report')} className="flex-1 sm:flex-none">
+            <FileSpreadsheet className="w-5 h-5 mr-2" />
+            History Report
           </Button>
           <Button variant="secondary" onClick={() => navigate('/staff-attendance-report')} className="flex-1 sm:flex-none">
             <FileSpreadsheet className="w-5 h-5 mr-2" />
