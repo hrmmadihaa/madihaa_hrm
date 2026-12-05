@@ -224,19 +224,42 @@ export const ProbationExtensionLetter: React.FC<ProbationExtensionLetterProps> =
     setEmergencyLeavesCount(totalEmergencyDays);
     
     // Count total days of absences (rejected leaves)
-    const absences = employeeLeaves.filter(req => 
+    const absences = employeeLeaves.filter(req =>
       req.status === 'rejected'
     );
     const totalAbsenceDays = absences.reduce((sum, leave) => sum + (leave.days || 0), 0);
     setAbsencesCount(totalAbsenceDays);
-    
-    // Calculate attendance percentage
-    // 3 months = approximately 66 working days (22 days/month * 3)
-    const totalWorkingDays = 66;
-    const totalLeaveDays = totalSickDays + totalEmergencyDays;
-    const presentDays = totalWorkingDays - totalLeaveDays;
-    const percentage = Math.max(0, Math.round((presentDays / totalWorkingDays) * 100));
-    setAttendancePercentage(percentage);
+
+    // Calculate attendance percentage based on actual date range
+    if (employee?.joinDate && probationEndDate) {
+      const joinDateObj = new Date(employee.joinDate);
+      const probationEndDateObj = new Date(probationEndDate);
+
+      // Calculate total days between join date and probation end date
+      const totalDays = Math.ceil((probationEndDateObj.getTime() - joinDateObj.getTime()) / (1000 * 60 * 60 * 24));
+
+      // Calculate working days (excluding weekends - Friday and Saturday for Maldives)
+      let workingDays = 0;
+      let currentDate = new Date(joinDateObj);
+      const endDate = new Date(probationEndDateObj);
+
+      while (currentDate <= endDate) {
+        const dayOfWeek = currentDate.getDay();
+        // 0 = Sunday, 5 = Friday, 6 = Saturday
+        // In Maldives, Friday and Saturday are weekends
+        if (dayOfWeek !== 5 && dayOfWeek !== 6) {
+          workingDays++;
+        }
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+
+      const totalLeaveDays = totalSickDays + totalEmergencyDays;
+      const presentDays = Math.max(0, workingDays - totalLeaveDays);
+      const percentage = workingDays > 0 ? Math.round((presentDays / workingDays) * 100) : 0;
+      setAttendancePercentage(percentage);
+
+      console.log('Attendance calculation:', { totalDays, workingDays, totalLeaveDays, presentDays, percentage });
+    }
   };
 
   const handlePrint = () => {
@@ -260,8 +283,16 @@ export const ProbationExtensionLetter: React.FC<ProbationExtensionLetterProps> =
         extensionEndDate: extensionEndDate ? new Date(extensionEndDate) : null,
         absencesCount,
         sickLeavesCount,
+        emergencyLeavesCount,
+        lateDaysCount,
+        attendancePercentage,
         signatoryName: signatory?.name,
         signatoryTitle: signatory?.title,
+        signatoryId: selectedSignatory,
+        customSummary,
+        customReasoning,
+        customDecision,
+        customNotice,
         createdAt: new Date(),
         status: 'sent'
       });

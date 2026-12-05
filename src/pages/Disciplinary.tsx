@@ -98,6 +98,28 @@ export const Disciplinary = () => {
   const [loadingProbationExtensions, setLoadingProbationExtensions] = useState(false);
   const [viewingProbationExtension, setViewingProbationExtension] = useState<any>(null);
 
+  // Password protection state
+  const [positionChangeUnlocked, setPositionChangeUnlocked] = useState(false);
+  const [probationExtensionUnlocked, setProbationExtensionUnlocked] = useState(false);
+  const [promotionUnlocked, setPromotionUnlocked] = useState(false);
+  const [disciplinaryActionsUnlocked, setDisciplinaryActionsUnlocked] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPasswordModal, setShowPasswordModal] = useState<'position' | 'probation' | 'promotion' | 'disciplinary' | null>(null);
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordInput === '1041') {
+      if (showPasswordModal === 'position') setPositionChangeUnlocked(true);
+      if (showPasswordModal === 'probation') setProbationExtensionUnlocked(true);
+      if (showPasswordModal === 'promotion') setPromotionUnlocked(true);
+      if (showPasswordModal === 'disciplinary') setDisciplinaryActionsUnlocked(true);
+      setShowPasswordModal(null);
+      setPasswordInput('');
+    } else {
+      alert('Incorrect password');
+    }
+  };
+
   // Check if user has permission to view disciplinary
   if (!user || !hasPermission(user.role, PERMISSIONS.DISCIPLINARY_VIEW)) {
     return (
@@ -1370,14 +1392,28 @@ export const Disciplinary = () => {
         <CardHeader>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-secondary-900">Position Change Letters</h2>
-            <Button onClick={loadPositionChangeLetters} variant="secondary" size="sm">
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
-            </Button>
+            <div className="flex gap-2">
+              {!positionChangeUnlocked && (
+                <Button onClick={() => setShowPasswordModal('position')} variant="secondary" size="sm">
+                  <FileText className="w-4 h-4 mr-2" />
+                  Unlock
+                </Button>
+              )}
+              <Button onClick={loadPositionChangeLetters} variant="secondary" size="sm">
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
-          {loadingPositionChangeLetters ? (
+          {!positionChangeUnlocked ? (
+            <div className="text-center py-8 bg-gray-50 rounded-lg">
+              <FileText className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+              <p className="text-sm text-gray-600">This section is password protected</p>
+              <p className="text-xs text-gray-400 mt-1">Click Unlock to view letters</p>
+            </div>
+          ) : loadingPositionChangeLetters ? (
             <p className="text-sm text-secondary-600">Loading...</p>
           ) : positionChangeLetters.length === 0 ? (
             <p className="text-sm text-secondary-600">No position change letters found.</p>
@@ -1793,14 +1829,28 @@ export const Disciplinary = () => {
         <CardHeader>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-secondary-900">Probation Extension Letters</h2>
-            <Button onClick={loadProbationExtensions} variant="secondary" size="sm">
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
-            </Button>
+            <div className="flex gap-2">
+              {!probationExtensionUnlocked && (
+                <Button onClick={() => setShowPasswordModal('probation')} variant="secondary" size="sm">
+                  <FileText className="w-4 h-4 mr-2" />
+                  Unlock
+                </Button>
+              )}
+              <Button onClick={loadProbationExtensions} variant="secondary" size="sm">
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
-          {loadingProbationExtensions ? (
+          {!probationExtensionUnlocked ? (
+            <div className="text-center py-8 bg-gray-50 rounded-lg">
+              <FileText className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+              <p className="text-sm text-gray-600">This section is password protected</p>
+              <p className="text-xs text-gray-400 mt-1">Click Unlock to view letters</p>
+            </div>
+          ) : loadingProbationExtensions ? (
             <p className="text-sm text-secondary-600">Loading...</p>
           ) : probationExtensions.length === 0 ? (
             <p className="text-sm text-secondary-600">No probation extension letters found.</p>
@@ -1928,14 +1978,28 @@ export const Disciplinary = () => {
         <CardHeader>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-secondary-900">Promotion Letters</h2>
-            <Button onClick={loadPromotionLetters} variant="secondary" size="sm">
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
-            </Button>
+            <div className="flex gap-2">
+              {!promotionUnlocked && (
+                <Button onClick={() => setShowPasswordModal('promotion')} variant="secondary" size="sm">
+                  <FileText className="w-4 h-4 mr-2" />
+                  Unlock
+                </Button>
+              )}
+              <Button onClick={loadPromotionLetters} variant="secondary" size="sm">
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
-          {loadingPromotionLetters ? (
+          {!promotionUnlocked ? (
+            <div className="text-center py-8 bg-gray-50 rounded-lg">
+              <FileText className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+              <p className="text-sm text-gray-600">This section is password protected</p>
+              <p className="text-xs text-gray-400 mt-1">Click Unlock to view letters</p>
+            </div>
+          ) : loadingPromotionLetters ? (
             <p className="text-sm text-secondary-600">Loading...</p>
           ) : promotionLetters.length === 0 ? (
             <p className="text-sm text-secondary-600">No promotion letters found.</p>
@@ -2030,6 +2094,55 @@ export const Disciplinary = () => {
         </CardContent>
       </Card>
 
+      {/* Password Modal */}
+      {showPasswordModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-md"
+          >
+            <div className="p-6 border-b border-gray-200">
+              <h2 className="text-xl font-bold text-gray-900">Enter Password</h2>
+            </div>
+            <form onSubmit={handlePasswordSubmit} className="p-6">
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="Enter password"
+                  autoFocus
+                />
+              </div>
+              <div className="flex gap-3">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordModal(null);
+                    setPasswordInput('');
+                  }}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="flex-1"
+                >
+                  Unlock
+                </Button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
       {/* Search and Filter */}
       <Card>
         <CardContent className="p-4">
@@ -2048,7 +2161,18 @@ export const Disciplinary = () => {
 
       {/* Disciplinary Actions List */}
       <div className="space-y-4">
-        {filteredActions.length === 0 ? (
+        {!disciplinaryActionsUnlocked ? (
+          <Card>
+            <CardContent className="p-12 text-center bg-gray-50">
+              <AlertTriangle className="w-12 h-12 mx-auto text-secondary-400 mb-4" />
+              <p className="text-secondary-600 mb-4">This section is password protected</p>
+              <Button onClick={() => setShowPasswordModal('disciplinary')} variant="secondary">
+                <FileText className="w-4 h-4 mr-2" />
+                Unlock
+              </Button>
+            </CardContent>
+          </Card>
+        ) : filteredActions.length === 0 ? (
           <Card>
             <CardContent className="p-12 text-center">
               <AlertTriangle className="w-12 h-12 mx-auto text-secondary-400 mb-4" />
