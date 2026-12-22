@@ -3,7 +3,6 @@ import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc } from 'fir
 import { db } from '../lib/firebase';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../contexts/AuthContext';
-import { getAllWorkLocations } from '../lib/workLocation';
 import { getEmployees } from '../lib/employees';
 import { Button } from '../components/ui/Button';
 import { Plus, Filter, Check, X } from 'lucide-react';
@@ -55,7 +54,6 @@ export const PetrolRequests: React.FC = () => {
   const [requests, setRequests] = useState<PetrolRequest[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
-  const [workLocations, setWorkLocations] = useState<any[]>([]);
   const [driverSearchTerm, setDriverSearchTerm] = useState('');
   const [filter, setFilter] = useState<'all-time' | 'this-month' | 'last-month'>('all-time');
   const [loading, setLoading] = useState(true);
@@ -104,10 +102,6 @@ export const PetrolRequests: React.FC = () => {
       const vehiclesData = vehiclesSnapshot.docs.map(doc => doc.data() as Vehicle);
       console.log('Vehicles loaded:', vehiclesData);
       setVehicles(vehiclesData);
-
-      // Load work locations
-      const workLocationsData = await getAllWorkLocations();
-      setWorkLocations(workLocationsData);
 
       // Load employees using getEmployees function
       const employeesData = await getEmployees();
@@ -296,24 +290,17 @@ export const PetrolRequests: React.FC = () => {
     });
   };
 
-  // Get only drivers from the "Drivers" work location
+  // Get only drivers by designation "Driver"
   const getAssignedStaff = () => {
-    console.log('Work locations:', workLocations);
     console.log('Employees:', employees);
-    
-    const driversLocation = workLocations.find(loc => loc.name === 'Drivers');
-    console.log('Drivers location:', driversLocation);
-    
-    if (!driversLocation || !driversLocation.assignedStaff) {
-      console.log('No Drivers location or no assigned staff');
-      return [];
-    }
-    
-    console.log('Driver staff IDs:', driversLocation.assignedStaff);
-    
-    const drivers = employees.filter(emp => driversLocation.assignedStaff.includes(emp.id));
+
+    // Filter employees by designation "Driver"
+    const drivers = employees.filter(emp => {
+      const designation = emp.designation || emp.occupation || emp.position || emp.jobTitle || '';
+      return designation.toLowerCase() === 'driver';
+    });
     console.log('Drivers:', drivers);
-    
+
     // Filter by search term
     const filteredDrivers = drivers.filter(emp => {
       const searchLower = driverSearchTerm.toLowerCase();
@@ -322,7 +309,7 @@ export const PetrolRequests: React.FC = () => {
         emp.employeeId?.toLowerCase().includes(searchLower)
       );
     });
-    
+
     return filteredDrivers;
   };
 
