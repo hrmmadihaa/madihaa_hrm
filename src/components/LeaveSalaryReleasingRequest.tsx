@@ -16,6 +16,11 @@ type Employee = {
   joinDate?: Date;
 };
 
+type YearMonth = {
+  year: string;
+  month: string;
+};
+
 type RequestData = {
   requestType: 'upon_return' | 'leave_salary_advance';
   startDate: string;
@@ -32,7 +37,7 @@ type RequestData = {
   totalDaysCompleted?: string;
   accumulatedDays?: string;
   salaryMonths?: string;
-  selectedMonths?: string[]; // Array of month names (e.g., ["January", "February"])
+  selectedYearMonths?: YearMonth[]; // Array of year-month pairs (e.g., [{ year: "2024", month: "January" }])
 };
 
 type LeaveSalaryRequest = {
@@ -59,7 +64,7 @@ type LeaveSalaryRequest = {
   totalDaysCompleted?: string;
   accumulatedDays?: string;
   salaryMonths?: string;
-  selectedMonths?: string[]; // Array of month names
+  selectedYearMonths?: YearMonth[]; // Array of year-month pairs
   status: 'applied' | 'submitted_for_approval' | 'approved' | 'handed_over_to_account' | 'paid' | 'rejected';
   createdAt: Date;
 };
@@ -76,7 +81,7 @@ const initialRequest: RequestData = {
   checkedByDesignation: "General Manager",
   approvedBy: "Moosa Ahmed",
   approvedByDesignation: "Chairman",
-  selectedMonths: [],
+  selectedYearMonths: [],
 };
 
 const readText = (...values: unknown[]): string => {
@@ -205,7 +210,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
         totalDaysCompleted: prefillData.totalDaysCompleted || '',
         accumulatedDays: prefillData.accumulatedDays || '',
         salaryMonths: prefillData.salaryMonths || '',
-        selectedMonths: prefillData.selectedMonths || [],
+        selectedYearMonths: prefillData.selectedYearMonths || [],
       });
       setShowEditor(false); // Hide editor when viewing/printing
     }
@@ -223,7 +228,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
     [request.noOfDays, request.startDate, request.returnedDate]
   );
 
-  const update = (key: keyof RequestData, value: string | string[]) => {
+  const update = (key: keyof RequestData, value: string | string[] | YearMonth[]) => {
     setRequest((current) => ({ ...current, [key]: value }));
   };
 
@@ -242,29 +247,52 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
       const joinDate = employee?.joinDate || null;
       const nationality = employee?.nationality?.toLowerCase() || '';
 
-      console.log('Employee data:', { employeeId, joinDate, nationality });
-
       // Fetch all leave requests using the same function as Annual Leave Plan
       const allLeaveRequests = await getLeaveRequests();
 
-      // Find last COMPLETED annual leave return date (must be in the past)
-      const annualLeaveRequests = allLeaveRequests.filter(req =>
-        req.employeeId === employeeId &&
-        req.type === 'annual' &&
-        req.status === 'approved' &&
-        new Date(req.endDate) < today
-      );
+      // First filter by employeeId
+      const employeeLeaveRequests = allLeaveRequests.filter(r => r.employeeId === employeeId);
 
-      console.log('Annual leave requests found:', annualLeaveRequests.length);
+      // Find last COMPLETED annual leave return date (must be in the past)
+      const annualLeaveRequestsWithDates = employeeLeaveRequests
+        .map(req => {
+          const endDate = req.endDate;
+          let endDateDate: Date;
+
+          // Handle Firestore Timestamp or Date object
+          if ((endDate as any)?.toDate) {
+            endDateDate = (endDate as any).toDate();
+          } else if (endDate instanceof Date) {
+            endDateDate = endDate;
+          } else if (typeof endDate === 'object' && endDate !== null) {
+            // Try to handle Firestore Timestamp-like object
+            const seconds = (endDate as any).seconds;
+            const nanoseconds = (endDate as any).nanoseconds;
+            if (seconds !== undefined) {
+              endDateDate = new Date(seconds * 1000 + (nanoseconds || 0) / 1000000);
+            } else {
+              // Fallback: try to convert the object to string and parse
+              endDateDate = new Date(endDate as any);
+            }
+          } else {
+            endDateDate = new Date(endDate);
+          }
+
+          return { ...req, endDateDate };
+        })
+        .filter(req => {
+          const isAnnual = req.type === 'annual';
+          const isApproved = req.status === 'approved';
+          const isInPast = new Date(req.endDateDate) < today;
+          return isAnnual && isApproved && isInPast;
+        });
 
       // Sort by return date descending
-      annualLeaveRequests.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime());
+      annualLeaveRequestsWithDates.sort((a, b) => b.endDateDate.getTime() - a.endDateDate.getTime());
 
-      const lastReturnDate = annualLeaveRequests.length > 0
-        ? new Date(annualLeaveRequests[0].endDate)
+      const lastReturnDate = annualLeaveRequestsWithDates.length > 0
+        ? annualLeaveRequestsWithDates[0].endDateDate
         : joinDate || new Date(); // Fallback to join date if no completed annual leave
-
-      console.log('Last return date:', lastReturnDate);
 
       update('lastLeaveReturnDate', lastReturnDate.toISOString().split('T')[0]);
 
@@ -286,7 +314,6 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
       );
 
       update('accumulatedDays', String(accumulatedDays));
-      console.log('Accumulated days:', accumulatedDays);
     } catch (error) {
       console.error('Error fetching leave history:', error);
     }
@@ -317,7 +344,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
       alert('Please fill in start date and returned date');
       return;
     }
-    if (request.requestType === 'leave_salary_advance' && (!request.salaryMonths || request.selectedMonths?.length === 0)) {
+    if (request.requestType === 'leave_salary_advance' && (!request.salaryMonths || request.selectedYearMonths?.length === 0)) {
       alert('Please select salary months');
       return;
     }
@@ -346,7 +373,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
         totalDaysCompleted: request.totalDaysCompleted,
         accumulatedDays: request.accumulatedDays,
         salaryMonths: request.salaryMonths,
-        selectedMonths: request.selectedMonths,
+        selectedYearMonths: request.selectedYearMonths,
         status: 'applied',
         createdAt: prefillData?.createdAt || new Date(),
       };
@@ -513,8 +540,8 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
                     value={request.salaryMonths || '1'}
                     onChange={(e) => {
                       update("salaryMonths", e.target.value);
-                      // Reset selected months when changing count
-                      update("selectedMonths", []);
+                      // Reset selected year-months when changing count
+                      update("selectedYearMonths", []);
                     }}
                   >
                     <option value="1">1 Month</option>
@@ -525,30 +552,44 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
                     <option value="6">6 Months</option>
                   </select>
                 </label>
-                
+
                 {request.salaryMonths && parseInt(request.salaryMonths) > 0 && (
                   <label className="lsr-field">
-                    <span>Select Months</span>
-                    <div className="lsr-months-grid">
-                      {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((month) => (
-                        <label key={month} className="lsr-month-checkbox">
-                          <input
-                            type="checkbox"
-                            checked={request.selectedMonths?.includes(month) || false}
-                            onChange={(e) => {
-                              const current = request.selectedMonths || [];
-                              if (e.target.checked) {
-                                if (current.length < parseInt(request.salaryMonths || '1')) {
-                                  update("selectedMonths", [...current, month]);
-                                }
-                              } else {
-                                update("selectedMonths", current.filter(m => m !== month));
-                              }
-                            }}
-                          />
-                          {month}
-                        </label>
-                      ))}
+                    <span>Select Year and Months</span>
+                    <div className="lsr-year-months-grid">
+                      {Array.from({ length: 5 }, (_, i) => {
+                        const year = new Date().getFullYear() - 2 + i;
+                        return (
+                          <div key={year} className="lsr-year-section">
+                            <div className="lsr-year-label">{year}</div>
+                            <div className="lsr-months-grid">
+                              {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((month) => {
+                                const isSelected = request.selectedYearMonths?.some(ym => ym.year === year.toString() && ym.month === month) || false;
+                                return (
+                                  <label key={`${year}-${month}`} className="lsr-month-checkbox">
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={(e) => {
+                                        const current = request.selectedYearMonths || [];
+                                        const maxMonths = parseInt(request.salaryMonths || '1');
+                                        if (e.target.checked) {
+                                          if (current.length < maxMonths) {
+                                            update("selectedYearMonths", [...current, { year: year.toString(), month }]);
+                                          }
+                                        } else {
+                                          update("selectedYearMonths", current.filter(ym => !(ym.year === year.toString() && ym.month === month)));
+                                        }
+                                      }}
+                                    />
+                                    {month}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </label>
                 )}
@@ -610,7 +651,7 @@ export default function LeaveSalaryRelease({ prefillData }: LeaveSalaryReleasePr
                   <div className="lsr-data-block"><span className="lsr-data-label">Last Leave Return Date</span><div className="lsr-data-value">{displayDate(request.lastLeaveReturnDate || '')}</div></div>
                   <div className="lsr-data-block"><span className="lsr-data-label">Total Days Completed</span><div className="lsr-data-value">{request.totalDaysCompleted}</div></div>
                   <div className="lsr-data-block"><span className="lsr-data-label">Accumulated Days</span><div className="lsr-data-value">{request.accumulatedDays}</div></div>
-                  <div className="lsr-data-block"><span className="lsr-data-label">Leave Salary Paid Months</span><div className="lsr-data-value">{request.salaryMonths} Month(s) - {request.selectedMonths?.join(', ') || 'Not selected'}</div></div>
+                  <div className="lsr-data-block"><span className="lsr-data-label">Leave Salary Paid Months</span><div className="lsr-data-value">{request.salaryMonths} Month(s) - {request.selectedYearMonths?.map(ym => `${ym.year} ${ym.month}`).join(', ') || 'Not selected'}</div></div>
                 </div>
               </>
             )}
