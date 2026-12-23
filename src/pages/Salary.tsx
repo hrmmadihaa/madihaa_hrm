@@ -99,6 +99,7 @@ export const Salary: React.FC = () => {
   const [showIncrementLetter, setShowIncrementLetter] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showLeaveSalaryForm, setShowLeaveSalaryForm] = useState(false);
+  const [showPastIncrementForm, setShowPastIncrementForm] = useState(false);
   const [selectedLeaveSalaryRequest, setSelectedLeaveSalaryRequest] = useState<LeaveSalaryRequest | null>(null);
   const [salaryRecords, setSalaryRecords] = useState<SalaryRecord[]>([]);
   const [salaryIncrements, setSalaryIncrements] = useState<SalaryIncrement[]>([]);
@@ -110,8 +111,9 @@ export const Salary: React.FC = () => {
   const [historyEmployeeId, setHistoryEmployeeId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [incrementEmployeeSearch, setIncrementEmployeeSearch] = useState('');
+  const [pastIncrementEmployeeSearch, setPastIncrementEmployeeSearch] = useState('');
   const [addSalaryEmployeeSearch, setAddSalaryEmployeeSearch] = useState('');
-  const [areaFilter, setAreaFilter] = useState<'all' | 'male-junior' | 'hulhumale-junior' | 'male-senior' | 'hulhumale-senior' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
+  const [areaFilter, setAreaFilter] = useState<'all' | 'male-foreign' | 'hulhumale-foreign' | 'batuta-maldives' | 'madi-grand' | 'bokaifushi' | 'local'>('all');
   const [showSortOrderModal, setShowSortOrderModal] = useState(false);
   const [sortOrderSearchTerm, setSortOrderSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('salaries'); // 'salaries', 'increments', or 'leave_salary'
@@ -156,6 +158,34 @@ export const Salary: React.FC = () => {
     pension: 0,
     effectiveDate: new Date().toISOString().split('T')[0],
   });
+
+  const [pastIncrementForm, setPastIncrementForm] = useState({
+    employeeId: '',
+    employeeName: '',
+    reason: '',
+  });
+
+  const [pastIncrementEntries, setPastIncrementEntries] = useState<Array<{
+    basicSalary: number;
+    otAllowances: number;
+    otherAllowances: number;
+    attendanceAllowance: number;
+    livingAllowance: number;
+    foodAllowance: number;
+    pension: number;
+    effectiveDate: string;
+  }>>([
+    {
+      basicSalary: 0,
+      otAllowances: 0,
+      otherAllowances: 0,
+      attendanceAllowance: 0,
+      livingAllowance: 0,
+      foodAllowance: 0,
+      pension: 0,
+      effectiveDate: new Date().toISOString().split('T')[0],
+    }
+  ]);
 
   const loadData = async () => {
     try {
@@ -444,6 +474,129 @@ export const Salary: React.FC = () => {
     }
   };
 
+  const handleSubmitPastIncrement = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!pastIncrementForm.employeeId) {
+      alert('Please select an employee');
+      return;
+    }
+
+    if (pastIncrementEntries.length === 0) {
+      alert('Please add at least one increment entry');
+      return;
+    }
+
+    try {
+      // Get current salary record for previous values
+      const currentSalaryRecord = salaryRecords.find(r => r.employeeId === pastIncrementForm.employeeId);
+
+      // Create increment records for each entry
+      const incrementPromises = pastIncrementEntries.map(async (entry) => {
+        // Calculate old total from actual previous salary record
+        const oldTotal = (currentSalaryRecord?.basicSalary || 0) +
+                        (currentSalaryRecord?.otAllowances || 0) +
+                        (currentSalaryRecord?.otherAllowances || 0) +
+                        (currentSalaryRecord?.attendanceAllowance || 0) +
+                        (currentSalaryRecord?.livingAllowance || 0) +
+                        (currentSalaryRecord?.foodAllowance || 0);
+
+        // Calculate new total from entry values
+        const newTotal = entry.basicSalary + entry.otAllowances + entry.otherAllowances +
+                        entry.attendanceAllowance + entry.livingAllowance + entry.foodAllowance;
+
+        // Create salary increment record
+        const newIncrement: Omit<SalaryIncrement, 'id'> = {
+          employeeId: pastIncrementForm.employeeId,
+          employeeName: pastIncrementForm.employeeName,
+          previousSalary: oldTotal,
+          newSalary: newTotal,
+          incrementAmount: newTotal - oldTotal,
+          incrementPercentage: oldTotal > 0 ? ((newTotal - oldTotal) / oldTotal) * 100 : 0,
+          reason: pastIncrementForm.reason,
+          effectiveDate: new Date(entry.effectiveDate),
+          status: 'Approved',
+          approvedBy: user?.displayName || user?.email,
+          createdAt: new Date(),
+          // Save detailed field changes
+          previousValues: {
+            basicSalary: currentSalaryRecord?.basicSalary || 0,
+            otAllowances: currentSalaryRecord?.otAllowances || 0,
+            otherAllowances: currentSalaryRecord?.otherAllowances || 0,
+            attendanceAllowance: currentSalaryRecord?.attendanceAllowance || 0,
+            livingAllowance: currentSalaryRecord?.livingAllowance || 0,
+            foodAllowance: currentSalaryRecord?.foodAllowance || 0,
+            pension: currentSalaryRecord?.pension || 0,
+          },
+          newValues: {
+            basicSalary: entry.basicSalary,
+            otAllowances: entry.otAllowances,
+            otherAllowances: entry.otherAllowances,
+            attendanceAllowance: entry.attendanceAllowance,
+            livingAllowance: entry.livingAllowance,
+            foodAllowance: entry.foodAllowance,
+            pension: entry.pension,
+          },
+        };
+
+        return addDoc(collection(db, 'salary_increments'), newIncrement);
+      });
+
+      await Promise.all(incrementPromises);
+
+      // Past increments do NOT update the current salary record
+      alert(`${pastIncrementEntries.length} past increment(s) added to history (current salary not affected)`);
+      setShowPastIncrementForm(false);
+      setPastIncrementForm({
+        employeeId: '',
+        employeeName: '',
+        reason: '',
+      });
+      setPastIncrementEntries([{
+        basicSalary: 0,
+        otAllowances: 0,
+        otherAllowances: 0,
+        attendanceAllowance: 0,
+        livingAllowance: 0,
+        foodAllowance: 0,
+        pension: 0,
+        effectiveDate: new Date().toISOString().split('T')[0],
+      }]);
+      loadData();
+    } catch (error) {
+      console.error('Error submitting past increments:', error);
+      alert('Failed to submit past increments');
+    }
+  };
+
+  const addPastIncrementEntry = () => {
+    setPastIncrementEntries([
+      ...pastIncrementEntries,
+      {
+        basicSalary: 0,
+        otAllowances: 0,
+        otherAllowances: 0,
+        attendanceAllowance: 0,
+        livingAllowance: 0,
+        foodAllowance: 0,
+        pension: 0,
+        effectiveDate: new Date().toISOString().split('T')[0],
+      }
+    ]);
+  };
+
+  const removePastIncrementEntry = (index: number) => {
+    if (pastIncrementEntries.length > 1) {
+      setPastIncrementEntries(pastIncrementEntries.filter((_, i) => i !== index));
+    }
+  };
+
+  const updatePastIncrementEntry = (index: number, field: string, value: any) => {
+    setPastIncrementEntries(pastIncrementEntries.map((entry, i) => 
+      i === index ? { ...entry, [field]: value } : entry
+    ));
+  };
+
   const getEmployeeSalary = (employeeId: string) => {
     return salaryRecords.find(r => r.employeeId === employeeId);
   };
@@ -503,20 +656,15 @@ export const Salary: React.FC = () => {
     }
 
     const isActive = (employee.status || 'active').toLowerCase() === 'active';
-    const jobLevel = employee.jobLevel?.toLowerCase() || '';
     const workSite = employee.workSite?.toLowerCase() || '';
     const country = employee.country?.toLowerCase() || '';
     const isMaldivian = country.includes('maldives') || country.includes('mv');
 
     switch (areaFilter) {
-      case 'male-junior':
-        return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('junior');
-      case 'hulhumale-junior':
-        return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('junior');
-      case 'male-senior':
-        return isActive && !isMaldivian && workSite.includes('male') && jobLevel.includes('senior');
-      case 'hulhumale-senior':
-        return isActive && !isMaldivian && workSite.includes('hulhumale') && jobLevel.includes('senior');
+      case 'male-foreign':
+        return isActive && !isMaldivian && workSite.includes('male') && !workSite.includes('hulhumale');
+      case 'hulhumale-foreign':
+        return isActive && !isMaldivian && workSite.includes('hulhumale');
       case 'batuta-maldives':
         return isActive && workSite.includes('batuta');
       case 'madi-grand':
@@ -600,6 +748,12 @@ export const Salary: React.FC = () => {
               </Button>
             )}
             {(isHRManager() || isSuperAdmin()) && (
+              <Button onClick={() => setShowPastIncrementForm(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Add Past Increment
+              </Button>
+            )}
+            {(isHRManager() || isSuperAdmin()) && (
               <Button onClick={() => setShowLeaveSalaryForm(true)}>
                 <Plus className="w-4 h-4 mr-2" />
                 Leave Salary Request
@@ -613,10 +767,8 @@ export const Salary: React.FC = () => {
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             >
               <option value="all">All Areas</option>
-              <option value="male-junior">Male - Junior</option>
-              <option value="hulhumale-junior">Hulhumale - Junior</option>
-              <option value="male-senior">Male - Senior</option>
-              <option value="hulhumale-senior">Hulhumale - Senior</option>
+              <option value="male-foreign">Male Foreign</option>
+              <option value="hulhumale-foreign">Hulhumale Foreign</option>
               <option value="batuta-maldives">Batuta Maldives</option>
               <option value="madi-grand">Madi Grand</option>
               <option value="bokaifushi">Bokaifushi</option>
@@ -1273,6 +1425,202 @@ export const Salary: React.FC = () => {
                 </Button>
                 <Button type="submit" className="flex-1">
                   {isSuperAdmin() ? 'Approve & Update' : 'Submit for Approval'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Past Increment Form Modal */}
+      {showPastIncrementForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold">Add Past Increments</h2>
+              <Button variant="ghost" onClick={() => setShowPastIncrementForm(false)}>✕</Button>
+            </div>
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
+              <p className="text-sm text-yellow-800">
+                <strong>Note:</strong> This will add past increments to the history but will NOT affect the current salary. You can add multiple increments with different dates and values.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmitPastIncrement}>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Select Employee</label>
+                  <input
+                    type="text"
+                    placeholder="Search employee..."
+                    value={pastIncrementEmployeeSearch}
+                    onChange={(e) => setPastIncrementEmployeeSearch(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 mb-2"
+                  />
+                  <select
+                    required
+                    value={pastIncrementForm.employeeId}
+                    onChange={(e) => {
+                      const employee = employees.find(emp => emp.id === e.target.value);
+                      if (employee) {
+                        setPastIncrementForm({
+                          ...pastIncrementForm,
+                          employeeId: employee.id,
+                          employeeName: employee.fullName,
+                        });
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select an employee...</option>
+                    {employees
+                      .filter(emp => 
+                        emp.fullName?.toLowerCase().includes(pastIncrementEmployeeSearch.toLowerCase()) ||
+                        emp.employeeId?.toLowerCase().includes(pastIncrementEmployeeSearch.toLowerCase())
+                      )
+                      .map((employee) => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.fullName} - {employee.employeeId}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Reason (applies to all entries)</label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={pastIncrementForm.reason}
+                    onChange={(e) => setPastIncrementForm({ ...pastIncrementForm, reason: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="Enter reason for past increments..."
+                  />
+                </div>
+
+                <div className="border-t pt-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-lg font-semibold">Increment Entries</h3>
+                    <Button type="button" size="sm" onClick={addPastIncrementEntry}>
+                      <Plus className="w-4 h-4 mr-1" />
+                      Add Entry
+                    </Button>
+                  </div>
+
+                  {pastIncrementEntries.map((entry, index) => (
+                    <div key={index} className="border rounded-lg p-4 mb-3 bg-gray-50">
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="font-medium text-sm">Entry #{index + 1}</span>
+                        {pastIncrementEntries.length > 1 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => removePastIncrementEntry(index)}
+                            className="text-red-600 hover:text-red-800"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Effective Date</label>
+                          <input
+                            type="date"
+                            required
+                            value={entry.effectiveDate}
+                            onChange={(e) => updatePastIncrementEntry(index, 'effectiveDate', e.target.value)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Basic Salary</label>
+                          <input
+                            type="number"
+                            required
+                            value={entry.basicSalary}
+                            onChange={(e) => updatePastIncrementEntry(index, 'basicSalary', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">OT Allowances</label>
+                          <input
+                            type="number"
+                            value={entry.otAllowances}
+                            onChange={(e) => updatePastIncrementEntry(index, 'otAllowances', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Other Allowances</label>
+                          <input
+                            type="number"
+                            value={entry.otherAllowances}
+                            onChange={(e) => updatePastIncrementEntry(index, 'otherAllowances', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Attendance Allowance</label>
+                          <input
+                            type="number"
+                            value={entry.attendanceAllowance}
+                            onChange={(e) => updatePastIncrementEntry(index, 'attendanceAllowance', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Living Allowance</label>
+                          <input
+                            type="number"
+                            value={entry.livingAllowance}
+                            onChange={(e) => updatePastIncrementEntry(index, 'livingAllowance', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Food Allowance</label>
+                          <input
+                            type="number"
+                            value={entry.foodAllowance}
+                            onChange={(e) => updatePastIncrementEntry(index, 'foodAllowance', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Pension</label>
+                          <input
+                            type="number"
+                            value={entry.pension}
+                            onChange={(e) => updatePastIncrementEntry(index, 'pension', parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="bg-white p-2 rounded-lg">
+                        <div className="flex justify-between items-center text-sm">
+                          <span className="font-medium text-gray-700">Total Gross:</span>
+                          <span className="font-bold text-gray-900">
+                            MVR {(entry.basicSalary + entry.otAllowances + entry.otherAllowances +
+                              entry.attendanceAllowance + entry.livingAllowance + entry.foodAllowance).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-3 mt-6">
+                <Button type="button" variant="ghost" onClick={() => setShowPastIncrementForm(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="flex-1">
+                  Add {pastIncrementEntries.length} Increment(s) to History
                 </Button>
               </div>
             </form>
