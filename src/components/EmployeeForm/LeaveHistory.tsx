@@ -26,6 +26,7 @@ export const LeaveHistory = ({ employee, onPrev, onNext }: LeaveHistoryProps) =>
     paternity: 0,
     compassionate: 0,
     off_day: 0,
+    half_day: 0,
   });
 
   const [leavePeriod, setLeavePeriod] = useState<{ start: Date; end: Date } | null>(null);
@@ -54,6 +55,7 @@ export const LeaveHistory = ({ employee, onPrev, onNext }: LeaveHistoryProps) =>
     paternity: 'Paternity Leave',
     compassionate: 'Compassionate Leave',
     off_day: 'Off Day',
+    half_day: 'Half Day',
   };
 
   useEffect(() => {
@@ -120,6 +122,7 @@ export const LeaveHistory = ({ employee, onPrev, onNext }: LeaveHistoryProps) =>
           paternity: 0,
           compassionate: 0,
           off_day: 0,
+          half_day: 0,
         };
 
         requests.forEach(request => {

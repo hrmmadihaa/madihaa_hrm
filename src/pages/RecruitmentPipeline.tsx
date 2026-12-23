@@ -642,19 +642,256 @@ export const RecruitmentPipeline: React.FC = () => {
   };
 
   const viewSavedOfferLetter = (candidate: Candidate) => {
-    if (!candidate.offer_letter_html) {
-      alert('No saved offer letter found for this candidate.');
-      return;
+    const today = new Date();
+    const formattedDate = formatDate(today);
+
+    const isMaldivian = candidate.Nationality?.toLowerCase().includes('maldives') ||
+                        candidate.Nationality?.toLowerCase().includes('maldivian');
+
+    const startDate = candidate.date_of_joining ? formatDate(new Date(candidate.date_of_joining)) : 'TBD';
+
+    const salary = candidate.salary ? parseFloat(candidate.salary).toLocaleString('en-MV', {
+      style: 'currency',
+      currency: 'MVR'
+    }) : 'MVR 0.00';
+
+    const offerLetterHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page {
+      size: A4;
+      margin: 20mm;
     }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      line-height: 1.6;
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 12mm 17mm 13mm;
+      background: white;
+      font-size: 9.5pt;
+    }
+    .letterhead {
+      min-height: 30mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5mm;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .company-logo {
+      width: 100px;
+      height: 100px;
+      object-fit: contain;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 1.5px;
+      color: #172b4d;
+    }
+    .brand p {
+      margin: 3px 0 0;
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: #555;
+    }
+    .company-contact {
+      text-align: right;
+      font-size: 8.5pt;
+      line-height: 1.5;
+      color: #444;
+    }
+    .company-contact p {
+      margin: 0;
+    }
+    .header-line {
+      height: 2px;
+      background: #172b4d;
+      margin: 5mm 0 10mm;
+    }
+    .letter-date {
+      text-align: right;
+      font-size: 9.5pt;
+      margin-bottom: 10mm;
+    }
+    .recipient {
+      font-size: 9.5pt;
+      line-height: 1.4;
+      margin-bottom: 5mm;
+    }
+    .recipient p {
+      margin: 1px 0;
+    }
+    .subject {
+      font-size: 10pt;
+      margin: 0 0 5mm;
+      text-decoration: underline;
+    }
+    .letter-body {
+      font-size: 9.5pt;
+      line-height: 1.32;
+    }
+    .letter-body p {
+      margin: 0 0 3.5mm;
+    }
+    .employment-details {
+      margin: 2mm 0 4mm 4mm;
+    }
+    .employment-details p {
+      margin: 0 0 1.5mm;
+    }
+    .signature {
+      margin-top: 3mm;
+      line-height: 1.3;
+    }
+    .signature p {
+      margin: 0 0 1mm;
+    }
+    .signature-space {
+      height: 11mm;
+    }
+    .acceptance {
+      border-top: 1px solid #888;
+      margin-top: auto;
+      padding-top: 4mm;
+      font-size: 9pt;
+      line-height: 1.3;
+    }
+    .acceptance-title {
+      text-align: center;
+      font-size: 10pt;
+      font-weight: bold;
+      letter-spacing: 1px;
+      margin-bottom: 3mm;
+    }
+    .acceptance > p {
+      margin: 0 0 5mm;
+    }
+    .acceptance-signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20mm;
+    }
+    .acceptance-signatures > div {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+    }
+    .write-line {
+      border-bottom: 1px solid #222;
+      flex: 1;
+      height: 8mm;
+    }
+    .letter-footer {
+      border-top: 1px solid #172b4d;
+      margin-top: 7mm;
+      padding-top: 2mm;
+      text-align: center;
+      font-size: 7pt;
+      letter-spacing: 1.5px;
+      color: #555;
+    }
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      html, body {
+        width: 210mm !important;
+        height: 297mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: white !important;
+      }
+      body {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="letterhead">
+    <div class="brand">
+      <img src="${window.location.origin}/Madihaa 2026 (1).png" alt="Madihaa Company Logo" class="company-logo" />
+      <div>
+        <h1>MADIHAA COMPANY</h1>
+        <p>PRIVATE LIMITED</p>
+      </div>
+    </div>
+    <div class="company-contact">
+      <p>M. Madihaa, Lainoofaru Magu</p>
+      <p>Malé, Republic of Maldives</p>
+      <p>admin@madihaa.mv</p>
+      <p>www.madihaa.mv</p>
+    </div>
+  </header>
+  <div class="header-line" />
+  <div class="letter-date">${formattedDate}</div>
+  <div class="recipient">
+    <strong>To:</strong>
+    <p>${candidate.Name}</p>
+    ${isMaldivian
+      ? `<p>National ID: ${candidate.national_id || candidate['EMP ID']}</p>`
+      : `<p>Passport No: ${candidate.passport_no || candidate['EMP ID']}</p>`
+    }
+  </div>
+  <h3 class="subject">Subject: Offer of Employment</h3>
+  <main class="letter-body">
+    <p>Dear ${candidate.Name},</p>
+    <p>We are pleased to offer you the position of <strong>${candidate.POSITION}</strong> at Madihaa Company Pvt Ltd.</p>
+    <p>The terms and conditions of your employment are as follows:</p>
+    <div class="employment-details">
+      <p><strong>Position:</strong> ${candidate.POSITION}</p>
+      <p><strong>Department:</strong> ${candidate.department || 'General'}</p>
+      <p><strong>Employment Type:</strong> ${candidate.employment_type || 'Probation'}</p>
+      <p><strong>Start Date:</strong> ${startDate}</p>
+      <p><strong>Salary:</strong> ${salary}</p>
+      <p><strong>Working Hours:</strong> ${candidate.working_hours || '9:00 to 17:30'}</p>
+      <p><strong>Work Location:</strong> ${candidate.work_location || 'Head Office'}</p>
+      <p><strong>Reporting To:</strong> ${candidate.reporting_to || 'Head of Accounts'}</p>
+    </div>
+    <p>Your employment will be subject to the company's policies, procedures, and applicable employment laws.</p>
+    <p>Please confirm your acceptance of this offer by signing and returning a copy of this letter.</p>
+    <p>We look forward to welcoming you to our team and wish you success in your new role.</p>
+    <div class="signature">
+      <p>Sincerely,</p>
+      <div class="signature-space" />
+      <strong>Moosa Ahmed</strong>
+      <p>Chairman</p>
+      <p>Madihaa Company Pvt Ltd</p>
+    </div>
+  </main>
+  <section class="acceptance">
+    <div class="acceptance-title">ACCEPTANCE OF OFFER</div>
+    <p>I, <strong>${candidate.Name}</strong>, accept the employment offer and agree to the terms and conditions stated above.</p>
+    <div class="acceptance-signatures">
+      <div>
+        <span>Signature:</span>
+        <div class="write-line" />
+      </div>
+      <div>
+        <span>Date:</span>
+        <div class="write-line" />
+      </div>
+    </div>
+  </section>
+  <footer class="letter-footer">MADIHAA COMPANY PVT LTD</footer>
+</body>
+</html>
+    `;
 
     const printWindow = window.open('', '_blank');
     if (printWindow) {
-      // Replace logo path with full URL to ensure it loads in the new window
-      const updatedHtml = candidate.offer_letter_html.replace(
-        /src="[^/]*Madihaa 2026 \(1\)\.png"/g,
-        `src="${window.location.origin}/Madihaa 2026 (1).png"`
-      );
-      printWindow.document.write(updatedHtml);
+      printWindow.document.write(offerLetterHTML);
       printWindow.document.close();
       printWindow.print();
     }

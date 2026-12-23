@@ -228,6 +228,7 @@ export const Leave = () => {
     paternity: 'bg-indigo-100 text-indigo-800',
     compassionate: 'bg-teal-100 text-teal-800',
     off_day: 'bg-cyan-100 text-cyan-800',
+    half_day: 'bg-yellow-100 text-yellow-800',
   };
 
   const typeLabels = {
@@ -240,6 +241,7 @@ export const Leave = () => {
     paternity: 'Paternity Leave',
     compassionate: 'Compassionate Leave',
     off_day: 'Off Day',
+    half_day: 'Half Day',
   };
 
   const typeIcons = {
@@ -252,6 +254,7 @@ export const Leave = () => {
     paternity: '👨‍👧',
     compassionate: '❤️',
     off_day: '🏖️',
+    half_day: '⏰',
   };
 
   // Group filtered requests by employee
@@ -2049,6 +2052,7 @@ export const Leave = () => {
                 <option value="paternity">Paternity Leave</option>
                 <option value="compassionate">Compassionate Leave</option>
                 <option value="off_day">Off Day</option>
+                <option value="half_day">Half Day</option>
               </select>
             </div>
 
@@ -2159,6 +2163,7 @@ export const Leave = () => {
                   <option value="paternity">Paternity</option>
                   <option value="compassionate">Compassionate</option>
                   <option value="off_day">Off Day</option>
+                  <option value="half_day">Half Day</option>
                 </select>
               </div>
               <div>
