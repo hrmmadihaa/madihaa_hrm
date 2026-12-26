@@ -199,6 +199,21 @@
   text-overflow: ellipsis;
 }
 
+.excel-table td.employee-cell {
+  text-align: left;
+  min-width: 100px;
+  max-width: 120px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.excel-table td.leave-cell {
+  background: #fff3cd;
+  color: #856404;
+  font-weight: 600;
+}
+
 .excel-table td.status-cell {
   font-weight: bold;
   background: #fff1cf;

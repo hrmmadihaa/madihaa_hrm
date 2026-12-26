@@ -9,9 +9,11 @@ import {
 import { db } from "../lib/firebase";
 import "./MonthlyAttendanceExcel.css";
 
+console.log('=== ATTENDANCE HISTORY REPORT LOADED - NEW CODE VERSION ===');
+
 const STATUS_CODES = [
   "OFF", "MC", "EL", "AL", "SUS", "FL",
-  "SICK", "HD", "AB", "NL", "SP",
+  "SICK", "HD", "AB", "NL", "SP", "N/A",
 ] as const;
 
 type StatusCode = typeof STATUS_CODES[number];
@@ -25,6 +27,7 @@ type Employee = {
   jobLevel: string;
   country: string;
   status: string;
+  joinDate?: Date;
 };
 
 type Attendance = {
@@ -130,36 +133,153 @@ export default function AttendanceHistoryReport() {
     const employeeUnsubscribe = onSnapshot(
       collection(db, "employees"),
       (snapshot) => {
-        setEmployees(
-          snapshot.docs.map((doc) => {
-            const d = doc.data();
+        const empData = snapshot.docs.map((doc) => {
+          const d = doc.data();
 
-            return {
-              id: doc.id,
-              userId: String(
-                d.userId || d.employeeId || d.empId || d.staffId || ""
-              ),
-              name: String(
-                d.name || d.fullName || d.employeeName || ""
-              ),
-              staffType: String(
-                d.staffType || d.employeeType || d.category || d.designation || d.position || d.jobTitle || ""
-              ),
-              workSite: String(
-                d.workSite || ""
-              ),
-              jobLevel: String(
-                d.jobLevel || ""
-              ),
-              country: String(
-                d.country || ""
-              ),
-              status: String(
-                d.status || "active"
-              ),
-            };
-          })
-        );
+          // Helper function to convert date from Firestore Timestamp or plain object
+          const convertDate = (dateField: any): Date | undefined => {
+            if (!dateField) return undefined;
+            if (dateField?.toDate && typeof dateField.toDate === 'function') {
+              return dateField.toDate();
+            }
+            if (dateField && typeof dateField === 'object' && 'seconds' in dateField && 'nanoseconds' in dateField) {
+              return new Date(dateField.seconds * 1000 + dateField.nanoseconds / 1000000);
+            }
+            if (dateField instanceof Date) {
+              return dateField;
+            }
+            if (typeof dateField === 'string') {
+              return new Date(dateField);
+            }
+            return undefined;
+          };
+
+          return {
+            id: doc.id,
+            userId: String(
+              d.userId || d.employeeId || d.empId || d.staffId || ""
+            ),
+            name: String(
+              d.name || d.fullName || d.employeeName || ""
+            ),
+            staffType: String(
+              d.staffType || d.employeeType || d.category || d.designation || d.position || d.jobTitle || ""
+            ),
+            workSite: String(
+              d.workSite || ""
+            ),
+            jobLevel: String(
+              d.jobLevel || ""
+            ),
+            country: String(
+              d.country || ""
+            ),
+            status: String(
+              d.status || "active"
+            ),
+            joinDate: convertDate(d.joinDate || d.hireDate || d.dateOfJoining || d.joinedAt),
+          };
+        });
+
+        console.log('Employees loaded:', empData.length);
+        const mad0632 = empData.find(e => e.userId === 'MAD0632');
+        const mad0809 = empData.find(e => e.userId === 'MAD0809');
+        const mad0806 = empData.find(e => e.userId === 'MAD0806');
+        const mad0813 = empData.find(e => e.userId === 'MAD0813');
+        console.log('MAD0632 employee:', mad0632);
+        console.log('MAD0809 employee:', mad0809);
+        console.log('MAD0806 employee:', mad0806);
+        console.log('MAD0813 employee:', mad0813);
+        // Search for any employee with "Shalini" in the name
+        const shalini = empData.find(e => e.name?.toLowerCase().includes('shalini'));
+        console.log('Shalini employee:', shalini);
+        if (mad0813) {
+          console.log('MAD0813 joinDate:', mad0813.joinDate);
+          console.log('MAD0813 staffType:', mad0813.staffType);
+          console.log('MAD0813 jobLevel:', mad0813.jobLevel);
+          console.log('MAD0813 workSite:', mad0813.workSite);
+          // Check classification
+          const staffTypeLower = mad0813.staffType?.toLowerCase() || '';
+          const jobLevelLower = mad0813.jobLevel?.toLowerCase() || '';
+          console.log('MAD0813 classification check:', {
+            staffTypeLower,
+            jobLevelLower,
+            staffTypeIncludesSenior: staffTypeLower.includes('senior'),
+            jobLevelIncludesSenior: jobLevelLower.includes('senior'),
+            classifyStaffResult: classifyStaff(mad0813.staffType),
+            status: mad0813.status,
+            isActive: mad0813.status === 'active',
+            workSite: mad0813.workSite
+          });
+        }
+        if (mad0806) {
+          console.log('MAD0806 joinDate:', mad0806.joinDate);
+          console.log('MAD0806 staffType:', mad0806.staffType);
+          console.log('MAD0806 jobLevel:', mad0806.jobLevel);
+          console.log('MAD0806 workSite:', mad0806.workSite);
+          // Check classification
+          const staffTypeLower = mad0806.staffType?.toLowerCase() || '';
+          const jobLevelLower = mad0806.jobLevel?.toLowerCase() || '';
+          console.log('MAD0806 classification check:', {
+            staffTypeLower,
+            jobLevelLower,
+            staffTypeIncludesSenior: staffTypeLower.includes('senior'),
+            jobLevelIncludesSenior: jobLevelLower.includes('senior'),
+            classifyStaffResult: classifyStaff(mad0806.staffType),
+            status: mad0806.status,
+            isActive: (mad0806.status || 'active').toLowerCase() === 'active',
+            workSite: mad0806.workSite
+          });
+        } else {
+          console.log('MAD0806 not found in employee list');
+        }
+        if (mad0809) {
+          console.log('MAD0809 joinDate:', mad0809.joinDate);
+          console.log('MAD0809 staffType:', mad0809.staffType);
+          console.log('MAD0809 jobLevel:', mad0809.jobLevel);
+          console.log('MAD0809 workSite:', mad0809.workSite);
+          // Check classification
+          const staffTypeLower = mad0809.staffType?.toLowerCase() || '';
+          const jobLevelLower = mad0809.jobLevel?.toLowerCase() || '';
+          console.log('MAD0809 classification check:', {
+            staffTypeLower,
+            jobLevelLower,
+            staffTypeIncludesSenior: staffTypeLower.includes('senior'),
+            jobLevelIncludesSenior: jobLevelLower.includes('senior'),
+            classifyStaffResult: classifyStaff(mad0809.staffType),
+            status: mad0809.status,
+            isActive: (mad0809.status || 'active').toLowerCase() === 'active',
+            workSite: mad0809.workSite
+          });
+          // Check filtering status
+          console.log('MAD0809 filtering check:', {
+            inFiltered: empData.includes(mad0809),
+            inSenior: empData.filter(e => classifyStaff(e.staffType) === "senior" || e.jobLevel?.toLowerCase().includes('senior')).includes(mad0809),
+            inJunior: empData.filter(e => classifyStaff(e.staffType) === "junior" || e.jobLevel?.toLowerCase().includes('junior')).includes(mad0809),
+            inOther: empData.filter(e => !classifyStaff(e.staffType) && !e.jobLevel?.toLowerCase().includes('senior') && !e.jobLevel?.toLowerCase().includes('junior')).includes(mad0809)
+          });
+        } else {
+          console.log('MAD0809 not found in employee list');
+        }
+        if (mad0806) {
+          // Check filtering status
+          console.log('MAD0806 filtering check:', {
+            inFiltered: empData.includes(mad0806),
+            inSenior: empData.filter(e => classifyStaff(e.staffType) === "senior" || e.jobLevel?.toLowerCase().includes('senior')).includes(mad0806),
+            inJunior: empData.filter(e => classifyStaff(e.staffType) === "junior" || e.jobLevel?.toLowerCase().includes('junior')).includes(mad0806),
+            inOther: empData.filter(e => !classifyStaff(e.staffType) && !e.jobLevel?.toLowerCase().includes('senior') && !e.jobLevel?.toLowerCase().includes('junior')).includes(mad0806)
+          });
+        }
+        if (mad0813) {
+          // Check filtering status
+          console.log('MAD0813 filtering check:', {
+            inFiltered: empData.includes(mad0813),
+            inSenior: empData.filter(e => classifyStaff(e.staffType) === "senior" || e.jobLevel?.toLowerCase().includes('senior')).includes(mad0813),
+            inJunior: empData.filter(e => classifyStaff(e.staffType) === "junior" || e.jobLevel?.toLowerCase().includes('junior')).includes(mad0813),
+            inOther: empData.filter(e => !classifyStaff(e.staffType) && !e.jobLevel?.toLowerCase().includes('senior') && !e.jobLevel?.toLowerCase().includes('junior')).includes(mad0813)
+          });
+        }
+        setEmployees(empData);
 
         employeeLoaded = true;
         if (attendanceLoaded && leaveLoaded) setLoading(false);
@@ -214,15 +334,58 @@ export default function AttendanceHistoryReport() {
       (snapshot) => {
         const leaves = snapshot.docs.map((doc) => {
           const d = doc.data();
+          const empId = String(d.employeeId || d.userId || d.empId || d.staffId || "");
+          if (empId === 'GDu3JJvaoLwFARemh4lW') {
+            console.log('MAD0632 leave request found - RAW DATA:', {
+              docId: doc.id,
+              type: d.type,
+              status: d.status,
+              startDate: d.startDate,
+              startDateStringified: JSON.stringify(d.startDate),
+              startDateType: typeof d.startDate,
+              startDateHasToDate: typeof d.startDate?.toDate === 'function',
+              endDate: d.endDate,
+              endDateStringified: JSON.stringify(d.endDate),
+              endDateType: typeof d.endDate,
+              endDateHasToDate: typeof d.endDate?.toDate === 'function'
+            });
+          }
+          // Helper function to convert date from Firestore Timestamp or plain object
+          const convertDate = (dateField: any): Date => {
+            if (dateField?.toDate && typeof dateField.toDate === 'function') {
+              return dateField.toDate();
+            }
+            if (dateField && typeof dateField === 'object' && 'seconds' in dateField && 'nanoseconds' in dateField) {
+              return new Date(dateField.seconds * 1000 + dateField.nanoseconds / 1000000);
+            }
+            if (dateField instanceof Date) {
+              return dateField;
+            }
+            return new Date();
+          };
+
           return {
-            employeeId: String(d.employeeId || ""),
-            startDate: d.startDate?.toDate?.() || d.startDate || new Date(),
-            endDate: d.endDate?.toDate?.() || d.endDate || new Date(),
+            employeeId: empId,
+            startDate: convertDate(d.startDate),
+            endDate: convertDate(d.endDate),
             type: String(d.type || "").toLowerCase(),
             status: String(d.status || "").toLowerCase(),
           };
         });
 
+        console.log('Leave requests_loaded:', leaves.length);
+        const mad0632Leaves = leaves.filter(l => l.employeeId === 'GDu3JJvaoLwFARemh4lW');
+        console.log('MAD0632 leaves (by doc ID):', mad0632Leaves);
+        if (mad0632Leaves.length > 0) {
+          mad0632Leaves.forEach(l => {
+            console.log('MAD0632 leave details:', {
+              type: l.type,
+              status: l.status,
+              startDate: l.startDate,
+              endDate: l.endDate
+            });
+          });
+        }
         setLeaveRequests(leaves);
 
         leaveLoaded = true;
@@ -291,6 +454,14 @@ export default function AttendanceHistoryReport() {
   const leaveMap = useMemo(() => {
     const map = new Map<string, LeaveRequest[]>();
 
+    // Create a mapping from employee document ID to userId
+    const empDocIdToUserId = new Map<string, string>();
+    employees.forEach(e => {
+      empDocIdToUserId.set(e.id, e.userId);
+    });
+
+    console.log('Employee doc ID to userId map:', Array.from(empDocIdToUserId.entries()).slice(0, 5));
+
     leaveRequests.forEach((request) => {
       if (request.status !== 'approved' && request.status !== 'pending') return;
 
@@ -301,10 +472,18 @@ export default function AttendanceHistoryReport() {
       while (current <= end) {
         const dateStr = `${current.getFullYear()}-${pad(current.getMonth() + 1)}-${pad(current.getDate())}`;
 
-        const employee = employees.find(e =>
-          e.userId === request.employeeId ||
-          e.id === request.employeeId
-        );
+        // Try to find employee by userId first
+        let employee = employees.find(e => e.userId === request.employeeId);
+
+        // If not found, the employeeId might be the employee document ID
+        if (!employee) {
+          const actualUserId = empDocIdToUserId.get(request.employeeId);
+          console.log('Looking up employeeId:', request.employeeId, '-> actualUserId:', actualUserId);
+          if (actualUserId) {
+            employee = employees.find(e => e.userId === actualUserId);
+          }
+        }
+
         if (employee) {
           const key = `${employee.userId}_${dateStr}`;
 
@@ -312,6 +491,8 @@ export default function AttendanceHistoryReport() {
             map.set(key, []);
           }
           map.get(key)!.push(request);
+        } else {
+          console.log('Employee not found for leave request:', request.employeeId);
         }
 
         current.setDate(current.getDate() + 1);
@@ -363,12 +544,26 @@ export default function AttendanceHistoryReport() {
       AB: 0,
       NL: 0,
       SP: 0,
+      "N/A": 0,
     };
 
     let presentDays = 0;
     let fridays = 0;
 
     dates.forEach((date) => {
+      // Check if date is before employee's join date
+      if (employee.joinDate) {
+        const cellDate = new Date(date.date);
+        const joinDate = new Date(employee.joinDate);
+        joinDate.setHours(0, 0, 0, 0);
+        cellDate.setHours(0, 0, 0, 0);
+
+        if (cellDate < joinDate) {
+          counts["N/A"]++;
+          return;
+        }
+      }
+
       const record = attendanceMap.get(
         `${employee.userId}_${date.date}`
       );
@@ -452,6 +647,137 @@ export default function AttendanceHistoryReport() {
     (e) => !classifyStaff(e.staffType) && !e.jobLevel?.toLowerCase().includes('senior') && !e.jobLevel?.toLowerCase().includes('junior')
   );
 
+  // MAD0809 debug - direct logging
+  console.log('DEBUG: Body check - employees.length =', employees.length);
+  if (employees.length > 0) {
+    const mad0809 = employees.find(e => e.userId === 'MAD0809');
+    if (mad0809) {
+      console.log('=== MAD0809 DEBUG (BODY) ===');
+      console.log('Employee:', mad0809.userId, mad0809.name);
+      console.log('joinDate:', mad0809.joinDate);
+      console.log('staffType:', mad0809.staffType);
+      console.log('jobLevel:', mad0809.jobLevel);
+      console.log('inFiltered:', filteredEmployees.includes(mad0809));
+      console.log('inSenior:', seniorEmployees.includes(mad0809));
+      console.log('inJunior:', juniorEmployees.includes(mad0809));
+      console.log('inOther:', otherEmployeesFiltered.includes(mad0809));
+      console.log('=== END MAD0809 DEBUG ===');
+    }
+    const mad0806 = employees.find(e => e.userId === 'MAD0806');
+    if (mad0806) {
+      console.log('=== MAD0806 DEBUG (BODY) ===');
+      console.log('Employee:', mad0806.userId, mad0806.name);
+      console.log('joinDate:', mad0806.joinDate);
+      console.log('staffType:', mad0806.staffType);
+      console.log('jobLevel:', mad0806.jobLevel);
+      console.log('inFiltered:', filteredEmployees.includes(mad0806));
+      console.log('inSenior:', seniorEmployees.includes(mad0806));
+      console.log('inJunior:', juniorEmployees.includes(mad0806));
+      console.log('inOther:', otherEmployeesFiltered.includes(mad0806));
+      console.log('=== END MAD0806 DEBUG ===');
+    }
+    const mad0813 = employees.find(e => e.userId === 'MAD0813');
+    if (mad0813) {
+      console.log('=== MAD0813 DEBUG (BODY) ===');
+      console.log('Employee:', mad0813.userId, mad0813.name);
+      console.log('joinDate:', mad0813.joinDate);
+      console.log('staffType:', mad0813.staffType);
+      console.log('jobLevel:', mad0813.jobLevel);
+      console.log('inFiltered:', filteredEmployees.includes(mad0813));
+      console.log('inSenior:', seniorEmployees.includes(mad0813));
+      console.log('inJunior:', juniorEmployees.includes(mad0813));
+      console.log('inOther:', otherEmployeesFiltered.includes(mad0813));
+      console.log('=== END MAD0813 DEBUG ===');
+    }
+  }
+
+  // Full MAD0809 debug - run after employees are loaded
+  useEffect(() => {
+    console.log('=== USEEFFECT TRIGGERED ===', employees.length);
+    console.log('DEBUG: employees.length =', employees.length);
+    const mad0809 = employees.find(e => e.userId === 'MAD0809');
+    console.log('DEBUG: mad0809 found =', !!mad0809);
+    if (mad0809) {
+      console.log('=== MAD0809 FULL DEBUG ===');
+      console.log('1. Employee loaded:', {
+        userId: mad0809.userId,
+        name: mad0809.name,
+        staffType: mad0809.staffType,
+        jobLevel: mad0809.jobLevel,
+        workSite: mad0809.workSite,
+        hasJoinDate: !!mad0809.joinDate,
+        joinDate: mad0809.joinDate?.toISOString()
+      });
+      console.log('2. Classification:', {
+        classifyResult: classifyStaff(mad0809.staffType),
+        staffTypeLower: mad0809.staffType?.toLowerCase(),
+        jobLevelLower: mad0809.jobLevel?.toLowerCase()
+      });
+      console.log('3. Filtering status:', {
+        totalEmployees: employees.length,
+        filteredCount: filteredEmployees.length,
+        inFiltered: filteredEmployees.includes(mad0809),
+        areaFilter,
+        searchTerm
+      });
+      console.log('4. Category assignment:', {
+        inSenior: seniorEmployees.includes(mad0809),
+        inJunior: juniorEmployees.includes(mad0809),
+        inOther: otherEmployeesFiltered.includes(mad0809),
+        seniorCount: seniorEmployees.length,
+        juniorCount: juniorEmployees.length,
+        otherCount: otherEmployeesFiltered.length
+      });
+      console.log('5. Date range:', {
+        month,
+        year,
+        dateRange,
+        monthName: new Date(year, month - 1).toLocaleString('en-US', { month: 'long' })
+      });
+      console.log('=== END MAD0809 DEBUG ===');
+    }
+    const mad0813 = employees.find(e => e.userId === 'MAD0813');
+    if (mad0813) {
+      console.log('=== MAD0813 FULL DEBUG ===');
+      console.log('1. Employee loaded:', {
+        userId: mad0813.userId,
+        name: mad0813.name,
+        staffType: mad0813.staffType,
+        jobLevel: mad0813.jobLevel,
+        workSite: mad0813.workSite,
+        hasJoinDate: !!mad0813.joinDate,
+        joinDate: mad0813.joinDate?.toISOString()
+      });
+      console.log('2. Classification:', {
+        classifyResult: classifyStaff(mad0813.staffType),
+        staffTypeLower: mad0813.staffType?.toLowerCase(),
+        jobLevelLower: mad0813.jobLevel?.toLowerCase()
+      });
+      console.log('3. Filtering status:', {
+        totalEmployees: employees.length,
+        filteredCount: filteredEmployees.length,
+        inFiltered: filteredEmployees.includes(mad0813),
+        areaFilter,
+        searchTerm
+      });
+      console.log('4. Category assignment:', {
+        inSenior: seniorEmployees.includes(mad0813),
+        inJunior: juniorEmployees.includes(mad0813),
+        inOther: otherEmployeesFiltered.includes(mad0813),
+        seniorCount: seniorEmployees.length,
+        juniorCount: juniorEmployees.length,
+        otherCount: otherEmployeesFiltered.length
+      });
+      console.log('5. Date range:', {
+        month,
+        year,
+        dateRange,
+        monthName: new Date(year, month - 1).toLocaleString('en-US', { month: 'long' })
+      });
+      console.log('=== END MAD0813 DEBUG ===');
+    }
+  }, [employees]);
+
   const monthName = new Date(year, month - 1).toLocaleString(
     "en-US",
     { month: "long" }
@@ -466,6 +792,31 @@ export default function AttendanceHistoryReport() {
     date: string,
     type: "IN" | "OUT"
   ) {
+    // Check if date is before employee's join date
+    if (employee.joinDate) {
+      // Parse the date string (format: "2026-12-01") in local timezone
+      const [yearStr, monthStr, dayStr] = date.split('-');
+      const cellDate = new Date(parseInt(yearStr), parseInt(monthStr) - 1, parseInt(dayStr));
+      const joinDate = new Date(employee.joinDate);
+      // Set joinDate to start of day for accurate comparison
+      joinDate.setHours(0, 0, 0, 0);
+      cellDate.setHours(0, 0, 0, 0);
+
+      if (employee.userId === 'MAD0813') {
+        console.log('MAD0813 date check:', {
+          date,
+          cellDate: cellDate.toISOString(),
+          joinDate: joinDate.toISOString(),
+          cellDateBeforeJoin: cellDate < joinDate,
+          result: cellDate < joinDate ? 'N/A' : 'continue'
+        });
+      }
+
+      if (cellDate < joinDate) {
+        return "N/A";
+      }
+    }
+
     const record = getRecord(employee, date);
     const leaveStatus = getLeaveStatus(employee.userId, date);
 
@@ -608,6 +959,31 @@ export default function AttendanceHistoryReport() {
             {list.map((employee, index) => {
               const summary = getEmployeeSummary(employee);
 
+              if (employee.userId === 'MAD0809') {
+                console.log('MAD0809 being rendered in table:', {
+                  userId: employee.userId,
+                  name: employee.name,
+                  hasJoinDate: !!employee.joinDate,
+                  joinDate: employee.joinDate?.toISOString()
+                });
+              }
+              if (employee.userId === 'MAD0806') {
+                console.log('MAD0806 being rendered in table:', {
+                  userId: employee.userId,
+                  name: employee.name,
+                  hasJoinDate: !!employee.joinDate,
+                  joinDate: employee.joinDate?.toISOString()
+                });
+              }
+              if (employee.userId === 'MAD0813') {
+                console.log('MAD0813 being rendered in table:', {
+                  userId: employee.userId,
+                  name: employee.name,
+                  hasJoinDate: !!employee.joinDate,
+                  joinDate: employee.joinDate?.toISOString()
+                });
+              }
+
               return (
                 <tr key={employee.id}>
                   <td>{startingNumber + index}</td>
@@ -721,6 +1097,7 @@ export default function AttendanceHistoryReport() {
               ["AB", "Absent"],
               ["NL", "No Pay Leave"],
               ["SP", "Special Leave"],
+              ["N/A", "Before Join Date"],
             ].map(([code, label]) => (
               <span key={code}>
                 {label} — <b>{code}</b>

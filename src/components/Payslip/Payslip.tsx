@@ -1,4 +1,5 @@
 import "./payslip.css";
+import madihaaLogo from '/Madihaa 2026 (1).png';
 
 interface PayslipData {
   companyName: string;
@@ -20,6 +21,7 @@ interface PayslipData {
     attendanceAllowance: number;
     foodAllowance: number;
     livingAllowance: number;
+    spAllowance: number;
     fridayAllowance: number;
   };
 
@@ -28,6 +30,7 @@ interface PayslipData {
     loanAndOthers: number;
     pension: number;
     absentDays: number;
+    presentDays: number;
     noOfFridays: number;
   };
 
@@ -45,39 +48,11 @@ interface PayslipProps {
   showPrintButton?: boolean;
 }
 
-const money = (value: number) =>
-  value > 0
-    ? value.toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
-    : "-";
-
-const PaymentRow = ({
-  label,
-  amount,
-}: {
-  label: string;
-  amount: number;
-}) => (
-  <tr>
-    <td className="field-label">{label}</td>
-    <td className="amount">{money(amount)}</td>
-  </tr>
-);
-
-const DeductionRow = ({
-  label,
-  amount,
-}: {
-  label: string;
-  amount: number;
-}) => (
-  <tr>
-    <td className="field-label">{label}</td>
-    <td className="amount">{money(amount)}</td>
-  </tr>
-);
+const money = (value = 0) =>
+  value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 export default function Payslip({ data, showPrintButton = false }: PayslipProps) {
   const totalEarnings = Object.values(data.payments)
@@ -88,180 +63,225 @@ export default function Payslip({ data, showPrintButton = false }: PayslipProps)
     data.deductions.loanAndOthers +
     data.deductions.pension;
 
-  const netSalary = totalEarnings - totalDeductions;
+  const netPay = totalEarnings - totalDeductions;
+
+  const Field = ({
+    label,
+    value,
+  }: {
+    label: string;
+    value?: string;
+  }) => (
+    <div className="ps-field">
+      <span className="ps-label">{label}</span>
+      <span className="ps-value">{value}</span>
+    </div>
+  );
+
+  const AmountRow = ({
+    label,
+    value,
+  }: {
+    label: string;
+    value: number;
+  }) => (
+    <div className="ps-amount-row">
+      <span>{label}</span>
+      <span>MVR {money(value)}</span>
+    </div>
+  );
 
   return (
     <div className="payslip-page">
-
       {showPrintButton && (
         <div className="print-toolbar">
-          <button onClick={() => window.print()}>
-            Print Payslip
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="print-button"
+          >
+            Print A5 Payslip
           </button>
         </div>
       )}
 
       <div className="payslip">
 
-        {/* COMPANY HEADER */}
-        <div className="company-header">
-          {data.companyName} ({data.companyReg})
-        </div>
+        {/* HEADER */}
+        <header className="ps-header">
+          <div className="ps-logo">
+            <img src={madihaaLogo} alt="Madihaa Logo" />
+          </div>
 
-        <div className="payslip-title">
-          Pay Slip for {data.month}-{data.year}
-        </div>
+          <h1>PAYSLIP</h1>
 
-        {/* EMPLOYEE INFORMATION */}
-        <table className="employee-table">
-          <tbody>
-            <tr>
-              <td className="field-label">Name:</td>
-              <td className="employee-value">
-                {data.employeeName}
-              </td>
-              <td className="field-label">Sheet ref no:</td>
-              <td className="employee-value right-value">
-                {data.sheetNo}
-              </td>
-            </tr>
+          <div className="ps-tax-info">
+            {data.month} {data.year}
+            <br />
+            {data.companyReg}
+          </div>
+        </header>
 
-            <tr>
-              <td className="field-label">Staff ID:</td>
-              <td className="employee-value">
-                {data.staffId}
-              </td>
-              <td className="field-label">Position:</td>
-              <td className="employee-value right-value">
-                {data.position}
-              </td>
-            </tr>
+        <main className="ps-content">
 
-            <tr>
-              <td className="field-label">Nationality:</td>
-              <td className="employee-value">
-                {data.nationality}
-              </td>
-              <td className="field-label">Basic:</td>
-              <td className="employee-value right-value">
-                {money(data.basicSalary)}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+          {/* EMPLOYER AND EMPLOYEE DETAILS */}
+          <section className="ps-section">
+            <h2>EMPLOYER &amp; EMPLOYEE DETAILS</h2>
 
-        {/* PAYMENTS AND DEDUCTIONS */}
-        <div className="salary-columns">
+            <div className="ps-two-columns">
+              <div>
+                <Field label="Employer Name" value={data.companyName} />
+                <Field label="Employer Address" value="Maldives" />
+                <Field label="Payroll Reference" value={data.sheetNo} />
+              </div>
 
-          <table className="salary-table">
-            <thead>
-              <tr>
-                <th colSpan={2}>Payment Details (MVR)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <PaymentRow label="Basic Salary:" amount={data.payments.basicSalary} />
-              <PaymentRow label="Other Allowance:" amount={data.payments.otherAllowance} />
-              <PaymentRow label="OT Allowance:" amount={data.payments.otAllowance} />
-              <PaymentRow label="Attendance Allowance:" amount={data.payments.attendanceAllowance} />
-              <PaymentRow label="Food Allowance:" amount={data.payments.foodAllowance} />
-              <PaymentRow label="Living Allowance:" amount={data.payments.livingAllowance} />
-              <PaymentRow label="Friday Allowance:" amount={data.payments.fridayAllowance} />
+              <div>
+                <Field label="Employee Name" value={data.employeeName} />
+                <Field label="Staff ID" value={data.staffId} />
+                <Field label="Nationality" value={data.nationality} />
+                <Field label="Position" value={data.position} />
+              </div>
+            </div>
+          </section>
 
-              <tr className="total-row">
-                <td>Total Earnings:</td>
-                <td className="amount">{money(totalEarnings)}</td>
-              </tr>
-            </tbody>
-          </table>
+          {/* PAY PERIOD */}
+          <section className="ps-section">
+            <h2>PAY PERIOD</h2>
 
-          <table className="salary-table">
-            <thead>
-              <tr>
-                <th colSpan={2}>Deductions (MVR)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <DeductionRow label="Absent Deductions:" amount={data.deductions.absentDeductions} />
-              <DeductionRow label="Loan and others:" amount={data.deductions.loanAndOthers} />
-              <DeductionRow label="Pension" amount={data.deductions.pension} />
+            <div className="ps-two-columns">
+              <div>
+                <Field label="Pay Period" value={`${data.month} ${data.year}`} />
+                <Field label="Payment Date" value={data.paidDate} />
+                <Field label="Present Days" value={data.deductions.presentDays?.toFixed(2) || "-"} />
+              </div>
 
-              <tr>
-                <td className="field-label">Absent days:</td>
-                <td className="amount">
-                  {data.deductions.absentDays.toFixed(2)}
-                </td>
-              </tr>
+              <div>
+                <Field label="Absent Days" value={data.deductions.absentDays.toFixed(2)} />
+                <Field label="No. of Fridays" value={data.deductions.noOfFridays?.toString() || "-"} />
+                <Field label="Basic Salary" value={`MVR ${money(data.basicSalary)}`} />
+              </div>
+            </div>
+          </section>
 
-              <tr>
-                <td className="field-label">Absent days:</td>
-                <td className="amount">-</td>
-              </tr>
+          {/* EARNINGS */}
+          <section className="ps-section">
+            <h2>EARNINGS</h2>
 
-              <tr>
-                <td className="field-label">No. of Fridays:</td>
-                <td className="amount">
-                  {data.deductions.noOfFridays || "-"}
-                </td>
-              </tr>
+            <div className="ps-two-columns ps-tables">
+              <div>
+                <div className="ps-table-heading">
+                  <span>Description</span>
+                  <span>Amount (MVR)</span>
+                </div>
 
-              <tr className="total-row">
-                <td>Total Deduction:</td>
-                <td className="amount">{money(totalDeductions)}</td>
-              </tr>
+                <AmountRow label="Basic Salary" value={data.payments.basicSalary} />
+                <AmountRow label="Other Allowance" value={data.payments.otherAllowance} />
+                <AmountRow label="Food Allowance" value={data.payments.foodAllowance} />
+                <AmountRow label="Living Allowance" value={data.payments.livingAllowance} />
 
-              <tr className="net-row">
-                <td>Net Salary Payment:</td>
-                <td className="amount">{money(netSalary)}</td>
-              </tr>
-            </tbody>
-          </table>
+                <div className="ps-total-row">
+                  <strong>TOTAL EARNINGS</strong>
+                  <strong>MVR {money(totalEarnings)}</strong>
+                </div>
+              </div>
 
-        </div>
+              <div>
+                <div className="ps-table-heading">
+                  <span>Description</span>
+                  <span>Amount (MVR)</span>
+                </div>
 
-        {/* PAYMENT INFORMATION */}
-        <table className="footer-table">
-          <tbody>
-            <tr>
-              <td className="field-label">Paid Date:</td>
-              <td>{data.paidDate || ""}</td>
-              <td></td>
-              <td></td>
-            </tr>
+                <AmountRow label="OT Allowance" value={data.payments.otAllowance} />
+                <AmountRow label="Attendance Allowance" value={data.payments.attendanceAllowance} />
+                <AmountRow label="SP Allowance" value={data.payments.spAllowance} />
+                <AmountRow label="Friday Allowance" value={data.payments.fridayAllowance} />
+              </div>
+            </div>
+          </section>
 
-            <tr>
-              <td className="field-label">Credited A/C No:</td>
-              <td className="account-number">
-                {data.accountNo}
-              </td>
-              <td colSpan={2} className="bank-name">
-                {data.bankName}
-              </td>
-            </tr>
+          {/* DEDUCTIONS */}
+          <section className="ps-section">
+            <h2>DEDUCTIONS</h2>
 
-            <tr>
-              <td className="field-label">Date:</td>
-              <td>{data.date}</td>
-              <td></td>
-              <td></td>
-            </tr>
+            <div className="ps-two-columns ps-tables">
+              <div>
+                <div className="ps-table-heading">
+                  <span>Deduction</span>
+                  <span>Amount (MVR)</span>
+                </div>
 
-            <tr className="signature-row">
-              <td className="field-label">Employee sign:</td>
-              <td>{data.employeeSign}</td>
-              <td className="field-label">Approved By:</td>
-              <td>{data.approvedBy}</td>
-            </tr>
+                <AmountRow label="Absent Deductions" value={data.deductions.absentDeductions} />
+                <AmountRow label="Loan and others" value={data.deductions.loanAndOthers} />
 
-            <tr>
-              <td className="field-label remarks-label">Remarks:</td>
-              <td colSpan={3}>{data.remarks || "-"}</td>
-            </tr>
-          </tbody>
-        </table>
+                <div className="ps-total-row ps-deduction-total">
+                  <strong>TOTAL DEDUCTIONS</strong>
+                  <strong>MVR {money(totalDeductions)}</strong>
+                </div>
+              </div>
 
-        <div className="bottom-line"></div>
+              <div>
+                <div className="ps-table-heading">
+                  <span>Deduction</span>
+                  <span>Amount (MVR)</span>
+                </div>
 
+                <AmountRow label="Pension" value={data.deductions.pension} />
+              </div>
+            </div>
+          </section>
+
+          {/* NET PAY SUMMARY */}
+          <section className="ps-section">
+            <h2>NET PAY SUMMARY</h2>
+
+            <div className="ps-summary">
+              <div className="ps-summary-row">
+                <span>Total Earnings</span>
+                <strong>MVR {money(totalEarnings)}</strong>
+              </div>
+
+              <div className="ps-summary-row">
+                <span>Total Deductions</span>
+                <strong>MVR {money(totalDeductions)}</strong>
+              </div>
+            </div>
+
+            <div className="ps-net-pay">
+              <strong>NET PAY — Amount Paid to Employee</strong>
+              <strong>MVR {money(netPay)}</strong>
+            </div>
+
+            <div className="ps-two-columns ps-bottom-fields">
+              <div>
+                <Field label="Payment Method" value="Bank Transfer" />
+                <Field label="Bank Account" value={data.accountNo} />
+                <Field label="Bank Name" value={data.bankName} />
+              </div>
+
+              <div>
+                <Field label="Employee Sign" value={data.employeeSign || "__________________"} />
+                <Field label="Approved By" value={data.approvedBy || "__________________"} />
+              </div>
+            </div>
+
+            <div className="ps-remarks">
+              <Field label="Remarks" value={data.remarks || "-"} />
+            </div>
+          </section>
+        </main>
+
+        {/* FOOTER */}
+        <footer className="ps-footer">
+          <p>
+            This payslip is issued by {data.companyName}.
+            <br />
+            Keep this document for your records.
+          </p>
+
+          <div className="ps-confidential">
+            CONFIDENTIAL — For the named employee only
+          </div>
+        </footer>
       </div>
     </div>
   );

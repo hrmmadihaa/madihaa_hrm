@@ -15,6 +15,9 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { logActivity } from '../lib/activityLog';
 import { formatDate } from '../lib/dateUtils';
+import madihaaLogo from '/Madihaa 2026 (1).png';
+import Payslip from '../components/Payslip/Payslip';
+import html2canvas from 'html2canvas';
 
 export const Payroll = () => {
   const { can } = usePermissions();
@@ -29,6 +32,7 @@ export const Payroll = () => {
   const [processing, setProcessing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showPayslipModal, setShowPayslipModal] = useState(false);
   const [selectedPayroll, setSelectedPayroll] = useState<PayrollRecord | null>(null);
   const [editForm, setEditForm] = useState({
     basicSalary: 0,
@@ -97,6 +101,47 @@ export const Payroll = () => {
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
 
+  const convertToPayslipData = (payroll: PayrollRecord) => {
+    const employee = employees.find(emp => emp.id === payroll.employeeId);
+    return {
+      companyName: 'Madihaa Company Pvt Ltd',
+      companyReg: '(C-014/1985)',
+      month: months[selectedMonth - 1],
+      year: selectedYear.toString(),
+      sheetNo: payroll.id?.slice(-6) || 'N/A',
+      employeeName: employee?.fullName || 'N/A',
+      staffId: employee?.employeeId || payroll.employeeId,
+      nationality: employee?.country || 'N/A',
+      position: employee?.designation || 'N/A',
+      basicSalary: payroll.basicSalary,
+      payments: {
+        basicSalary: payroll.basicSalary,
+        otherAllowance: payroll.otherAllowance || 0,
+        otAllowance: payroll.otAllowance || 0,
+        attendanceAllowance: payroll.allowances.find(a => a.name.includes('Attendance'))?.amount || 0,
+        foodAllowance: payroll.allowances.find(a => a.name.includes('Food Allowance'))?.amount || 0,
+        livingAllowance: payroll.allowances.find(a => a.name.includes('Living Allowance'))?.amount || 0,
+        spAllowance: payroll.allowances.find(a => a.name.includes('SP Allowance'))?.amount || 0,
+        fridayAllowance: payroll.fridayAllowance || 0,
+      },
+      deductions: {
+        absentDeductions: payroll.absentDeduction || 0,
+        loanAndOthers: payroll.loans.reduce((sum, l) => sum + l.installmentAmount, 0),
+        pension: payroll.pension || 0,
+        absentDays: payroll.absentDays || 0,
+        presentDays: payroll.daysWorked || 0,
+        noOfFridays: payroll.fridays || 0,
+      },
+      paidDate: payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '00-Jan-00',
+      accountNo: (employee as any)?.bankAccountNumber || '8000354291',
+      bankName: 'Commercial Bank of Maldives',
+      date: formatDate(new Date()),
+      employeeSign: '',
+      approvedBy: '',
+      remarks: employee?.joinDate ? `D.O.J - ${formatDate(new Date(employee.joinDate))}` : '-',
+    };
+  };
+
   const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
 
   // Filter employees by area
@@ -141,80 +186,204 @@ export const Payroll = () => {
 
   const generatePayslipPDF = (payroll: PayrollRecord) => {
     const employee = employees.find(emp => emp.id === payroll.employeeId);
-    const doc = new jsPDF();
-    
-    // Header
-    doc.setFontSize(20);
-    doc.text('Madihaa Pvt Ltd', 105, 20, { align: 'center' });
-    doc.setFontSize(14);
-    doc.text('Payslip', 105, 30, { align: 'center' });
-    
-    // Period
-    doc.setFontSize(10);
-    doc.text(`Period: ${months[selectedMonth - 1]} ${selectedYear}`, 105, 40, { align: 'center' });
-    
-    // Employee Information
-    doc.setFontSize(12);
-    doc.text('Employee Information', 20, 55);
-    doc.setFontSize(10);
-    doc.text(`Name: ${employee?.fullName || 'N/A'}`, 20, 65);
-    doc.text(`Employee ID: ${employee?.employeeId || payroll.employeeId}`, 20, 72);
-    doc.text(`Department: ${employee?.department || 'N/A'}`, 20, 79);
-    
-    // Earnings Table
-    doc.setFontSize(12);
-    doc.text('Earnings', 20, 95);
-    
-    const earningsData = [
-      ['Basic Salary', `MVR ${payroll.basicSalary.toLocaleString()}`],
-      ...payroll.allowances.map(a => [a.name, `MVR ${a.amount.toLocaleString()}`]),
-      ['', ''],
-      ['Total Earnings', `MVR ${payroll.grossSalary.toLocaleString()}`]
-    ];
-    
-    autoTable(doc, {
-      startY: 100,
-      head: [['Description', 'Amount']],
-      body: earningsData,
-      theme: 'grid',
-      headStyles: { fillColor: [59, 130, 246] },
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a5'
     });
-    
-    // Deductions Table
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
+
+    // Add Logo at top center with white background (scaled for A5)
+    const logoWidth = 80;
+    const logoHeight = 60;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const logoX = (pageWidth - logoWidth) / 2;
+    doc.setFillColor(255, 255, 255);
+    doc.rect(logoX - 2, 5, logoWidth + 4, logoHeight + 4, 'F');
+    doc.addImage(madihaaLogo, 'JPEG', logoX, 7, logoWidth, logoHeight);
+
+    // Pay Slip Title centered below logo
     doc.setFontSize(12);
-    doc.text('Deductions', 20, finalY);
-    
-    const totalDeductions = payroll.deductions.reduce((sum, d) => sum + d.amount, 0);
-    const deductionsData = [
-      ...payroll.deductions.map(d => [d.name, `MVR ${d.amount.toLocaleString()}`]),
-      ['', ''],
-      ['Total Deductions', `MVR ${totalDeductions.toLocaleString()}`]
-    ];
-    
-    autoTable(doc, {
-      startY: finalY + 5,
-      head: [['Description', 'Amount']],
-      body: deductionsData,
-      theme: 'grid',
-      headStyles: { fillColor: [239, 68, 68] },
-    });
-    
-    // Net Salary
-    const netY = (doc as any).lastAutoTable.finalY + 15;
-    doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text(`Net Salary: MVR ${payroll.netSalary.toLocaleString()}`, 20, netY);
-    
-    // Footer
+    doc.setTextColor(0, 51, 102);
+    doc.text('PAYSLIP', pageWidth / 2, 45, { align: 'center' });
+
+    // Month and Company Registration
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text('Generated on: ' + formatDate(new Date()), 20, 280);
-    doc.text('This is a computer-generated document.', 105, 280, { align: 'center' });
-    
+    doc.setTextColor(100, 100, 100);
+    doc.text(`${months[selectedMonth - 1]} ${selectedYear}`, pageWidth / 2, 51, { align: 'center' });
+    doc.text('(C-014/1985)', pageWidth / 2, 56, { align: 'center' });
+
+    // Employee Details - Left Side
+    doc.setFontSize(8);
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Name:', 10, 65);
+    doc.setFont('helvetica', 'normal');
+    doc.text(employee?.fullName || 'N/A', 30, 65);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Staff ID:', 10, 72);
+    doc.setFont('helvetica', 'normal');
+    doc.text(employee?.employeeId || payroll.employeeId, 30, 72);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Nationality:', 10, 79);
+    doc.setFont('helvetica', 'normal');
+    doc.text(employee?.country || 'N/A', 30, 79);
+
+    // Employee Details - Right Side
+    doc.setFont('helvetica', 'bold');
+    doc.text('Sheet Ref No:', 80, 65);
+    doc.setFont('helvetica', 'normal');
+    doc.text(payroll.id?.slice(-6) || 'N/A', 105, 65);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Position:', 80, 72);
+    doc.setFont('helvetica', 'normal');
+    doc.text(employee?.designation || 'N/A', 105, 72);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Basic:', 80, 79);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`MVR ${payroll.basicSalary.toLocaleString()}`, 105, 79);
+
+    // Payment Details Header
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 102, 204);
+    doc.text('Payment Details (MVR)', 10, 90);
+
+    // Payment Details Table
+    const paymentData = [
+      ['Basic Salary:', payroll.basicSalary.toLocaleString()],
+      ['Other Allowance:', (payroll.otherAllowance || 0).toLocaleString()],
+      ['Food Allowance:', payroll.allowances.find(a => a.name === 'Food Allowance')?.amount.toLocaleString() || '-'],
+      ['Overtime Allowance:', (payroll.otAllowance || 0).toLocaleString()],
+      ['SP Allowance:', payroll.allowances.find(a => a.name === 'SP Allowance')?.amount.toLocaleString() || '-'],
+      ['Friday Allowance:', (payroll.fridayAllowance || 0).toLocaleString()],
+      ['', ''],
+      ['Total Earnings:', payroll.grossSalary.toLocaleString()]
+    ];
+
+    autoTable(doc, {
+      startY: 95,
+      head: [],
+      body: paymentData,
+      theme: 'grid',
+      columnStyles: {
+        0: { cellWidth: 50, fontStyle: 'bold', textColor: [0, 0, 0], fontSize: 7 },
+        1: { cellWidth: 30, halign: 'right', textColor: [0, 102, 0], fontSize: 7 }
+      },
+      styles: { fontSize: 7 }
+    });
+
+    // Deductions Header
+    const finalY = (doc as any).lastAutoTable.finalY + 5;
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(204, 0, 0);
+    doc.text('Deductions (MVR)', 10, finalY);
+
+    // Deductions Table
+    const totalDeductions = payroll.deductions.reduce((sum, d) => sum + d.amount, 0);
+    const loanDeductions = payroll.loans.reduce((sum, l) => sum + l.installmentAmount, 0);
+    const deductionsData = [
+      ['Absent Deductions:', (payroll.absentDeduction || 0).toLocaleString()],
+      ['Loan and others:', loanDeductions > 0 ? loanDeductions.toLocaleString() : '-'],
+      ['', ''],
+      ['Present days:', payroll.daysWorked?.toFixed(2) || '-'],
+      ['Absent Days:', payroll.absentDays?.toFixed(2) || '-'],
+      ['No. of Fridays:', payroll.fridays || '-'],
+      ['', ''],
+      ['Total Deduction:', totalDeductions.toLocaleString()]
+    ];
+
+    autoTable(doc, {
+      startY: finalY + 3,
+      head: [],
+      body: deductionsData,
+      theme: 'grid',
+      columnStyles: {
+        0: { cellWidth: 50, fontStyle: 'bold', textColor: [0, 0, 0], fontSize: 7 },
+        1: { cellWidth: 30, halign: 'right', textColor: [204, 0, 0], fontSize: 7 }
+      },
+      styles: { fontSize: 7 }
+    });
+
+    // Net Salary
+    const netY = (doc as any).lastAutoTable.finalY + 5;
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 51, 102);
+    doc.text(`Net Salary: MVR ${payroll.netSalary.toLocaleString()}`, 10, netY);
+
+    // Payment Info
+    const infoY = netY + 8;
+    doc.setFontSize(7);
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Paid Date:', 10, infoY);
+    doc.setFont('helvetica', 'normal');
+    doc.text(payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '00-Jan-00', 30, infoY);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('A/C No:', 10, infoY + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.text((employee as any)?.bankAccountNumber || '8000354291', 25, infoY + 6);
+
+    doc.setFont('helvetica', 'normal');
+    doc.text('Commercial Bank', 60, infoY + 6);
+
+    // Signatures
+    const signY = infoY + 15;
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Date:', 10, signY);
+    doc.setFont('helvetica', 'normal');
+    doc.text('__________', 25, signY);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Employee sign:', 10, signY + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.text('__________', 35, signY + 6);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Approved By:', 80, signY + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.text('__________', 105, signY + 6);
+
+    // Remarks
+    doc.setFont('helvetica', 'bold');
+    doc.text('Remarks:', 10, signY + 12);
+    doc.setFont('helvetica', 'normal');
+    const remarks = employee?.joinDate ? `D.O.J - ${formatDate(new Date(employee.joinDate))}` : '-';
+    doc.text(remarks, 45, signY + 20);
+
     // Save PDF
     const fileName = `payslip_${employee?.employeeId || payroll.employeeId}_${months[selectedMonth - 1]}_${selectedYear}.pdf`;
     doc.save(fileName);
+  };
+
+  const downloadAsJPEG = async () => {
+    const payslipElement = document.querySelector('.payslip') as HTMLElement;
+    if (!payslipElement) return;
+
+    try {
+      const canvas = await html2canvas(payslipElement, {
+        scale: 3, // High resolution
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+
+      const employee = employees.find(emp => emp.id === selectedPayroll?.employeeId);
+      const link = document.createElement('a');
+      link.download = `payslip_${employee?.employeeId || selectedPayroll?.employeeId}_${months[selectedMonth - 1]}_${selectedYear}.jpg`;
+      link.href = canvas.toDataURL('image/jpeg', 0.95);
+      link.click();
+    } catch (error) {
+      console.error('Error generating JPEG:', error);
+    }
   };
 
   const handleProcessPayroll = async () => {
@@ -575,34 +744,52 @@ export const Payroll = () => {
           <table className="w-full">
             <thead className="bg-secondary-50 border-b border-secondary-200">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
-                  Employee
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  NAME
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
-                  Basic Salary
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
-                  Allowances
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
-                  Deductions
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Days Worked
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
-                  Absent
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Absent Days
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Fridays
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Salary
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Other Allowances
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  OT Allowance
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Friday Allowance
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  GROSS SALARY
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Absent Deductions
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Pension
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  Loan & Others
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Net Salary
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                  REMARKS
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Status
                 </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-secondary-600 uppercase tracking-wider">
+                <th className="px-4 py-3 text-right text-xs font-medium text-secondary-600 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -616,7 +803,7 @@ export const Payroll = () => {
                   transition={{ delay: index * 0.05 }}
                   className="hover:bg-secondary-50"
                 >
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <div className="text-sm font-medium text-secondary-900">
                       {employees.find(e => e.id === payroll.employeeId)?.fullName || payroll.employeeId}
                     </div>
@@ -624,28 +811,49 @@ export const Payroll = () => {
                       {employees.find(e => e.id === payroll.employeeId)?.employeeId || ''}
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
-                    MVR {payroll.basicSalary.toLocaleString()}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600">
-                    +MVR {payroll.allowances.reduce((sum: number, a: any) => sum + a.amount, 0).toLocaleString()}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600">
-                    -MVR {payroll.deductions.reduce((sum: number, d: any) => sum + d.amount, 0).toLocaleString()}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900">
                     {payroll.daysWorked || 0}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-red-600">
                     {payroll.absentDays || 0}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900">
                     {payroll.fridays || 0}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-secondary-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900">
+                    MVR {payroll.basicSalary.toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600">
+                    MVR {(payroll.otherAllowance || 0).toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600">
+                    MVR {(payroll.otAllowance || 0).toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600">
+                    MVR {(payroll.fridayAllowance || 0).toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-secondary-900">
+                    MVR {payroll.grossSalary.toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-red-600">
+                    MVR {(payroll.absentDeduction || 0).toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-900">
+                    MVR {(payroll.pension || 0).toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-red-600">
+                    MVR {payroll.deductions
+                      .filter((d: any) => d.id !== 'pension' && d.id !== 'absent_deduction')
+                      .reduce((sum: number, d: any) => sum + d.amount, 0)
+                      .toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-secondary-900">
                     MVR {payroll.netSalary.toLocaleString()}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-secondary-700">
+                    {payroll.remarks || '-'}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
                       payroll.status === 'paid' ? 'bg-green-100 text-green-800' :
                       payroll.status === 'approved' ? 'bg-blue-100 text-blue-800' :
@@ -655,22 +863,27 @@ export const Payroll = () => {
                       {payroll.status}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
                     <div className="flex items-center justify-end space-x-2">
-                      <button 
-                        onClick={() => generatePayslipPDF(payroll)}
+                      <button
+                        onClick={() => {
+                          setSelectedPayroll(payroll);
+                          setShowPayslipModal(true);
+                        }}
                         className="text-primary-600 hover:text-primary-900"
+                        title="View Payslip"
                       >
-                        <FileText className="w-5 h-5" />
+                        <FileText className="w-4 h-4" />
                       </button>
-                      <button 
+                      <button
                         onClick={() => generatePayslipPDF(payroll)}
                         className="text-secondary-600 hover:text-secondary-900"
+                        title="Download PDF"
                       >
-                        <Download className="w-5 h-5" />
+                        <Download className="w-4 h-4" />
                       </button>
                       {can(PERMISSIONS.PAYROLL_PROCESS) && payroll.status !== 'paid' && (
-                        <button 
+                        <button
                           onClick={() => {
                             setSelectedPayroll(payroll);
                             setEditForm({
@@ -681,6 +894,7 @@ export const Payroll = () => {
                             setShowEditModal(true);
                           }}
                           className="text-blue-600 hover:text-blue-900"
+                          title="Edit"
                         >
                           <Edit className="w-5 h-5" />
                         </button>
@@ -872,6 +1086,34 @@ export const Payroll = () => {
               >
                 Save Changes
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Payslip Preview Modal */}
+      {showPayslipModal && selectedPayroll && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-auto">
+            <div className="sticky top-0 bg-white border-b p-4 flex items-center justify-between z-10">
+              <h2 className="text-lg font-bold">Payslip Preview</h2>
+              <div className="flex gap-2">
+                <button
+                  onClick={downloadAsJPEG}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                >
+                  Download JPEG HD
+                </button>
+                <button
+                  onClick={() => setShowPayslipModal(false)}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="p-4">
+              <Payslip data={convertToPayslipData(selectedPayroll)} showPrintButton={true} />
             </div>
           </div>
         </div>

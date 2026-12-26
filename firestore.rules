@@ -63,6 +63,9 @@ service cloud.firestore {
     }
 
     // Employees collection
+    match /employees {
+      allow list: if isAuthenticated();
+    }
     match /employees/{employeeId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isSuperAdmin() || isHRManager() || isSupervisor();
@@ -120,6 +123,15 @@ service cloud.firestore {
     match /biometric_overtime/{bioId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isSuperAdmin() || isHRManager();
+    }
+
+    // Overtime settings collection
+    match /overtime_settings {
+      allow list: if isAuthenticated();
+    }
+    match /overtime_settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isSuperAdmin() || isHRManager();
     }
 
     // Recruitment collection

@@ -58,13 +58,16 @@ export const getAttendance = async (employeeId?: string, startDate?: Date, endDa
         try {
           const querySnapshot1 = await getDocs(q1WithDate);
           if (!querySnapshot1.empty) {
-            return querySnapshot1.docs.map(doc => ({
-              id: doc.id,
-              ...doc.data(),
-              date: doc.data().date.toDate(),
-              checkInTime: doc.data().checkInTime?.toDate(),
-              checkOutTime: doc.data().checkOutTime?.toDate(),
-            })) as Attendance[];
+            return querySnapshot1.docs.map(doc => {
+              const data = doc.data();
+              return {
+                id: doc.id,
+                ...data,
+                date: data.date?.toDate ? data.date.toDate() : data.date,
+                checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+                checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+              };
+            }) as Attendance[];
           }
         } catch (e) {
           // If index error, try second query
@@ -73,13 +76,16 @@ export const getAttendance = async (employeeId?: string, startDate?: Date, endDa
         
         try {
           const querySnapshot2 = await getDocs(q2WithDate);
-          return querySnapshot2.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-            date: doc.data().date.toDate(),
-            checkInTime: doc.data().checkInTime?.toDate(),
-            checkOutTime: doc.data().checkOutTime?.toDate(),
-          })) as Attendance[];
+          return querySnapshot2.docs.map(doc => {
+            const data = doc.data();
+            return {
+              id: doc.id,
+              ...data,
+              date: data.date?.toDate ? data.date.toDate() : data.date,
+              checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+              checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+            };
+          }) as Attendance[];
         } catch (e) {
           console.log('Query with employeeId also failed');
           throw e;
@@ -89,26 +95,32 @@ export const getAttendance = async (employeeId?: string, startDate?: Date, endDa
         try {
           const querySnapshot1 = await getDocs(q1);
           if (!querySnapshot1.empty) {
-            return querySnapshot1.docs.map(doc => ({
-              id: doc.id,
-              ...doc.data(),
-              date: doc.data().date.toDate(),
-              checkInTime: doc.data().checkInTime?.toDate(),
-              checkOutTime: doc.data().checkOutTime?.toDate(),
-            })) as Attendance[];
+            return querySnapshot1.docs.map(doc => {
+              const data = doc.data();
+              return {
+                id: doc.id,
+                ...data,
+                date: data.date?.toDate ? data.date.toDate() : data.date,
+                checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+                checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+              };
+            }) as Attendance[];
           }
         } catch (e) {
           console.log('Query with userId failed, trying employeeId');
         }
         
         const querySnapshot2 = await getDocs(q2);
-        return querySnapshot2.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data(),
-          date: doc.data().date.toDate(),
-          checkInTime: doc.data().checkInTime?.toDate(),
-          checkOutTime: doc.data().checkOutTime?.toDate(),
-        })) as Attendance[];
+        return querySnapshot2.docs.map(doc => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            date: data.date?.toDate ? data.date.toDate() : data.date,
+            checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+            checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+          };
+        }) as Attendance[];
       }
     }
     
@@ -117,13 +129,16 @@ export const getAttendance = async (employeeId?: string, startDate?: Date, endDa
     }
     
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date.toDate(),
-      checkInTime: doc.data().checkInTime?.toDate(),
-      checkOutTime: doc.data().checkOutTime?.toDate(),
-    })) as Attendance[];
+    return querySnapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        ...data,
+        date: data.date?.toDate ? data.date.toDate() : data.date,
+        checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+        checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+      };
+    }) as Attendance[];
   } catch (error) {
     console.error('Error fetching attendance:', error);
     throw error;
@@ -145,13 +160,16 @@ export const getTodayAttendanceForEmployee = async (employeeId: string) => {
     );
 
     const querySnapshot = await getDocs(q);
-    const results = querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date.toDate(),
-      checkInTime: doc.data().checkInTime?.toDate(),
-      checkOutTime: doc.data().checkOutTime?.toDate(),
-    })) as Attendance[];
+    const results = querySnapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        ...data,
+        date: data.date?.toDate ? data.date.toDate() : data.date,
+        checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+        checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+      };
+    }) as Attendance[];
 
     return results.length > 0 ? results[0] : null;
   } catch (error) {
@@ -174,13 +192,16 @@ export const getAttendanceByDate = async (date: Date) => {
     );
     
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date.toDate(),
-      checkInTime: doc.data().checkInTime?.toDate(),
-      checkOutTime: doc.data().checkOutTime?.toDate(),
-    })) as Attendance[];
+    return querySnapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        ...data,
+        date: data.date?.toDate ? data.date.toDate() : data.date,
+        checkInTime: data.checkInTime?.toDate ? data.checkInTime.toDate() : data.checkInTime,
+        checkOutTime: data.checkOutTime?.toDate ? data.checkOutTime.toDate() : data.checkOutTime,
+      };
+    }) as Attendance[];
   } catch (error) {
     console.error('Error fetching attendance by date:', error);
     throw error;

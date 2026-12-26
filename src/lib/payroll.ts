@@ -338,11 +338,12 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       ...doc.data()
     })) as any[];
 
-    // Group by employeeId and take the most recent record for each
+    // Group by employee Firestore ID (document ID) and take the most recent record for each
     const salaryRecordMap = new Map();
     const seenEmployeeIds = new Set();
     for (const sr of allSalaryRecords) {
-      if (!seenEmployeeIds.has(sr.employeeId)) {
+      // Salary records are linked to employees by the employee's Firestore document ID
+      if (sr.employeeId && !seenEmployeeIds.has(sr.employeeId)) {
         salaryRecordMap.set(sr.employeeId, sr);
         seenEmployeeIds.add(sr.employeeId);
       }
@@ -383,7 +384,9 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
     }
 
     const payrollRecords = await Promise.all(activeEmployees.map(async (employee) => {
-      // Get salary from salary_records collection instead of employee.salaryAllowances
+      // Get salary from salary_records collection
+      // Salary records use employeeId field which stores the employee's Firestore document ID
+      // So we use employee.id (Firestore document ID) to match
       const salaryRecord = salaryRecordMap.get(employee.id);
       const salary = salaryRecord || employee.salaryAllowances || {};
 
@@ -393,20 +396,31 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       const attendanceAllowance = Number(salary.attendanceAllowance || 0);
       const livingAllowance = Number(salary.livingAllowance || 0);
       const foodAllowance = Number(salary.foodAllowance || 0);
-      const fridayAllowance = Number(salary.fridayAllowance || 0);
+
+      // Debug logging for employees with 0 basic salary
+      if (!salaryRecord && basicSalary === 0) {
+        console.log(`No salary record found for ${employee.fullName} (${employee.employeeId || employee.id})`);
+      }
+      
+      // Auto-calculate pension (7% of basic salary) for Maldivians under 65 years old
+      // Use stored pension if available, otherwise auto-calculate
+      const country = employee.country?.toLowerCase() || '';
+      const isMaldivian = country.includes('maldives') || country.includes('mv');
+      const age = employee.dob ? new Date().getFullYear() - new Date(employee.dob).getFullYear() : 0;
+      const isUnder65 = age < 65;
+      const storedPension = Number(salary.pension || 0);
+      const pension = storedPension > 0 ? storedPension : (isMaldivian && isUnder65 ? Math.round(basicSalary * 0.07) : 0);
 
       // Get attendance statistics for the month
       const attendanceStats = await getAttendanceStatsForPayroll(employee.employeeId || employee.id, month, year);
 
-      // Calculate daily salary rate for deductions
+      // Calculate daily salary rate for absent day deduction display
       const daysInMonth = attendanceStats.totalDaysInMonth;
       const dailyRate = basicSalary / daysInMonth;
+      const absentDeduction = Math.round(attendanceStats.absentDays * dailyRate);
 
-      // Calculate absent day deductions
-      const absentDeduction = attendanceStats.absentDays * dailyRate;
-
-      // Calculate friday allowance based on fridays worked
-      const calculatedFridayAllowance = attendanceStats.fridaysWorked * fridayAllowance;
+      // Calculate friday allowance based on fridays worked (1/60 of basic salary per friday)
+      const calculatedFridayAllowance = Math.round(attendanceStats.fridaysWorked * (basicSalary / 60));
 
       // Get approved overtime for this employee
       const overtimeRequests = await getOvertimeRequests(employee.employeeId || employee.id);
@@ -415,28 +429,20 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
       );
 
       // Calculate overtime pay
-      const overtimePay = approvedOvertime.reduce((sum, ot) => {
+      const overtimePay = Math.round(approvedOvertime.reduce((sum, ot) => {
         return sum + calculateOvertimeRate(basicSalary, ot.hours, ot.requestType);
-      }, 0);
+      }, 0));
 
       const overtimeHours = approvedOvertime.reduce((sum, ot) => sum + ot.hours, 0);
 
+      // Build allowances array
       const allowances = [
-        { id: '2', name: 'Other Allowance', amount: otherAllowance, type: 'fixed' as const },
-        { id: '3', name: 'Attendance Allowance', amount: attendanceAllowance, type: 'fixed' as const },
-        { id: '4', name: 'Living Allowance', amount: livingAllowance, type: 'fixed' as const },
-        { id: '5', name: 'Food Allowance', amount: foodAllowance, type: 'fixed' as const },
+        { id: 'ot', name: 'OT Allowance', amount: otAllowance, type: 'fixed' as const },
+        { id: 'other', name: 'Other Allowance', amount: otherAllowance, type: 'fixed' as const },
+        { id: 'attendance', name: 'Attendance Allowance', amount: attendanceAllowance, type: 'fixed' as const },
+        { id: 'living', name: 'Living Allowance', amount: livingAllowance, type: 'fixed' as const },
+        { id: 'food', name: 'Food Allowance', amount: foodAllowance, type: 'fixed' as const },
       ].filter(a => a.amount > 0);
-
-      // Add OT allowance if it exists in salary record
-      if (otAllowance > 0) {
-        allowances.push({
-          id: '1',
-          name: 'OT Allowance',
-          amount: otAllowance,
-          type: 'fixed' as const
-        });
-      }
 
       // Add friday allowance if there are fridays worked
       if (calculatedFridayAllowance > 0) {
@@ -448,39 +454,41 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
         });
       }
 
-      // Add overtime as allowance if there is any
+      // Add overtime pay as allowance if there is any
       if (overtimePay > 0) {
         allowances.push({
-          id: 'ot',
-          name: `Overtime (${overtimeHours.toFixed(1)} hrs)`,
+          id: 'overtime_pay',
+          name: `Overtime Pay (${overtimeHours.toFixed(1)} hrs)`,
           amount: overtimePay,
           type: 'fixed' as const
         });
       }
 
-      const totalAllowances = allowances.reduce((sum, a) => sum + a.amount, 0);
-      const grossSalary = basicSalary + totalAllowances;
+      const totalAllowances = Math.round(allowances.reduce((sum, a) => sum + a.amount, 0));
+      const grossSalary = Math.round(basicSalary + totalAllowances);
 
-      // Calculate deductions
+      // Calculate deductions - only custom deductions from deductions page
       const deductions: any[] = [];
+
+      // Add absent deduction if applicable
       if (absentDeduction > 0) {
         deductions.push({
-          id: 'absent',
+          id: 'absent_deduction',
           name: `Absent Days (${attendanceStats.absentDays} days)`,
           amount: absentDeduction,
           type: 'deduction' as const
         });
       }
 
-      // Add pension deduction if applicable (e.g., 8% of basic salary)
-      const pensionRate = 0.08;
-      const pensionDeduction = basicSalary * pensionRate;
-      deductions.push({
-        id: 'pension',
-        name: 'Pension (8%)',
-        amount: pensionDeduction,
-        type: 'deduction' as const
-      });
+      // Add pension if applicable
+      if (pension > 0) {
+        deductions.push({
+          id: 'pension',
+          name: 'Pension (7%)',
+          amount: pension,
+          type: 'deduction' as const
+        });
+      }
 
       // Add custom deductions for this employee
       const customDeductions = await getCustomDeductionsForPayroll(employee.employeeId || employee.id, month, year);
@@ -489,6 +497,7 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
         if (customDeduction.type === 'percentage') {
           deductionAmount = (basicSalary * customDeduction.amount) / 100;
         }
+        deductionAmount = Math.round(deductionAmount);
         deductions.push({
           id: customDeduction.id,
           name: customDeduction.name,
@@ -497,8 +506,8 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
         });
       }
 
-      const totalDeductions = deductions.reduce((sum, d) => sum + d.amount, 0);
-      const netSalary = grossSalary - totalDeductions;
+      const totalDeductions = Math.round(deductions.reduce((sum, d) => sum + d.amount, 0));
+      const netSalary = Math.round(grossSalary - totalDeductions);
 
       return {
         employeeId: employee.id,
@@ -519,6 +528,16 @@ export const generatePayrollFromEmployees = async (month: number, year: number, 
         fridays: attendanceStats.fridaysWorked,
         halfDays: attendanceStats.halfDays,
         leaveDays: attendanceStats.leaveDays,
+        // Pension for display (not auto-deducted)
+        pension,
+        // Individual allowance components for display
+        otherAllowance,
+        otAllowance,
+        fridayAllowance: calculatedFridayAllowance,
+        // Absent deduction for display (not auto-deducted)
+        absentDeduction,
+        // Remarks (empty for now, can be added later)
+        remarks: '',
       };
     }));
 

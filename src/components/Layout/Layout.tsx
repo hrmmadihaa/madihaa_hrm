@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import {
   Menu, X, User, LogOut, Settings,
@@ -13,15 +13,35 @@ import madihaaLogo from '/Madihaa 2026 (1).png';
 import { ActivityNotifications } from '../ActivityNotifications';
 import { NotificationBell } from '../NotificationBell';
 import { NotificationBanner } from '../NotificationBanner';
+import { getEmployees } from '../../lib/employees';
+import type { Employee } from '../../types';
 
 export const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [itMenuOpen, setItMenuOpen] = useState(false);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const { user, signOut } = useAuth();
   const location = useLocation();
 
-  // Hide notifications on specific pages
-  const hideNotifications = location.pathname === '/salary' || location.pathname === '/disciplinary';
+  // Hide notifications on specific pages and for employee role
+  const hideNotifications = location.pathname === '/salary' || location.pathname === '/disciplinary' || user?.role === 'employee';
+
+  // Load employees to get profile photos
+  useEffect(() => {
+    const loadEmployees = async () => {
+      try {
+        const empData = await getEmployees();
+        setEmployees(empData);
+      } catch (error) {
+        console.error('Error loading employees:', error);
+      }
+    };
+    loadEmployees();
+  }, []);
+
+  // Get current employee's photo
+  const currentEmployee = employees.find(emp => emp.employeeId === user?.employeeId || emp.id === user?.employeeId);
+  const profilePhoto = currentEmployee?.photo || user?.photoURL;
 
   // Simplified navigation for employee role
   const employeeNavigation = [
@@ -333,6 +353,17 @@ export const Layout: React.FC = () => {
             <div className="flex items-center space-x-4">
               {!hideNotifications && <NotificationBell />}
               {!hideNotifications && <ActivityNotifications />}
+              {profilePhoto ? (
+                <img
+                  src={profilePhoto}
+                  alt="Profile"
+                  className="w-10 h-10 rounded-full object-cover border-2 border-secondary-200"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center text-white font-semibold">
+                  {user?.displayName?.charAt(0) || user?.email?.charAt(0) || 'U'}
+                </div>
+              )}
               <button className="p-2 text-secondary-600 hover:text-secondary-900">
                 <Settings className="w-6 h-6" />
               </button>

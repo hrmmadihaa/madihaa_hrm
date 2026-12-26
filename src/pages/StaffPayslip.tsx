@@ -10,6 +10,7 @@ import autoTable from 'jspdf-autotable';
 import madihaaLogo from '/Madihaa 2026 (1).png';
 import { formatDate } from '../lib/dateUtils';
 import Payslip from '../components/Payslip/Payslip';
+import html2canvas from 'html2canvas';
 
 export const StaffPayslip = () => {
   const { user } = useAuth();
@@ -83,19 +84,21 @@ export const StaffPayslip = () => {
 
       payments: {
         basicSalary: payroll.basicSalary,
-        otherAllowance: payroll.allowances.find(a => a.name.includes('Other Allowance'))?.amount || 0,
-        otAllowance: payroll.allowances.find(a => a.name.includes('Overtime'))?.amount || 0,
+        otherAllowance: payroll.otherAllowance || 0,
+        otAllowance: payroll.otAllowance || 0,
         attendanceAllowance: payroll.allowances.find(a => a.name.includes('Attendance Allowance'))?.amount || 0,
         foodAllowance: payroll.allowances.find(a => a.name.includes('Food Allowance'))?.amount || 0,
         livingAllowance: payroll.allowances.find(a => a.name.includes('Living Allowance'))?.amount || 0,
-        fridayAllowance: payroll.allowances.find(a => a.name.includes('Friday Allowance'))?.amount || 0,
+        spAllowance: payroll.allowances.find(a => a.name.includes('SP Allowance'))?.amount || 0,
+        fridayAllowance: payroll.fridayAllowance || 0,
       },
 
       deductions: {
-        absentDeductions: payroll.deductions.find(d => d.name.includes('Absent'))?.amount || 0,
+        absentDeductions: payroll.absentDeduction || 0,
         loanAndOthers: loanDeductions,
-        pension: payroll.deductions.find(d => d.name.includes('Pension'))?.amount || 0,
+        pension: payroll.pension || 0,
         absentDays: payroll.absentDays || 0,
+        presentDays: payroll.daysWorked || 0,
         noOfFridays: payroll.fridays || 0,
       },
 
@@ -110,77 +113,82 @@ export const StaffPayslip = () => {
   };
 
   const generatePayslipPDF = (payroll: PayrollRecord) => {
-    const doc = new jsPDF();
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a5'
+    });
 
-    // Add Logo
-    const logoWidth = 40;
-    const logoHeight = 30;
-    doc.addImage(madihaaLogo, 'JPEG', 15, 10, logoWidth, logoHeight);
+    // Add Logo at top center with white background (scaled for A5)
+    const logoWidth = 80;
+    const logoHeight = 60;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const logoX = (pageWidth - logoWidth) / 2;
+    doc.setFillColor(255, 255, 255);
+    doc.rect(logoX - 2, 5, logoWidth + 4, logoHeight + 4, 'F');
+    doc.addImage(madihaaLogo, 'JPEG', logoX, 7, logoWidth, logoHeight);
 
-    // Company Header
-    doc.setFontSize(14);
+    // Pay Slip Title centered below logo
+    doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(0, 51, 102);
-    doc.text('Madihaa Company Pvt Ltd', 60, 20);
-    doc.setFontSize(9);
+    doc.text('PAYSLIP', pageWidth / 2, 45, { align: 'center' });
+
+    // Month and Company Registration
+    doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100, 100, 100);
-    doc.text('(C-014/1985)', 60, 26);
-
-    // Pay Slip Title
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(0, 51, 102);
-    doc.text(`Pay Slip for ${months[selectedMonth - 1]}-${selectedYear}`, 20, 45);
+    doc.text(`${months[selectedMonth - 1]} ${selectedYear}`, pageWidth / 2, 51, { align: 'center' });
+    doc.text('(C-014/1985)', pageWidth / 2, 56, { align: 'center' });
 
     // Employee Details - Left Side
-    doc.setFontSize(10);
+    doc.setFontSize(8);
     doc.setTextColor(0, 0, 0);
     doc.setFont('helvetica', 'bold');
-    doc.text('Name:', 20, 55);
+    doc.text('Name:', 10, 65);
     doc.setFont('helvetica', 'normal');
-    doc.text(employee?.fullName || 'N/A', 45, 55);
+    doc.text(employee?.fullName || 'N/A', 30, 65);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Staff ID:', 20, 63);
+    doc.text('Staff ID:', 10, 72);
     doc.setFont('helvetica', 'normal');
-    doc.text(employee?.employeeId || user?.employeeId || 'N/A', 45, 63);
+    doc.text(employee?.employeeId || user?.employeeId || 'N/A', 30, 72);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Nationality:', 20, 71);
+    doc.text('Nationality:', 10, 79);
     doc.setFont('helvetica', 'normal');
-    doc.text(employee?.country || 'N/A', 45, 71);
+    doc.text(employee?.country || 'N/A', 30, 79);
 
     // Employee Details - Right Side
     doc.setFont('helvetica', 'bold');
-    doc.text('Sheet Ref No:', 120, 55);
+    doc.text('Sheet Ref No:', 80, 65);
     doc.setFont('helvetica', 'normal');
-    doc.text(payroll.id?.slice(-6) || 'N/A', 150, 55);
+    doc.text(payroll.id?.slice(-6) || 'N/A', 105, 65);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Position:', 120, 63);
+    doc.text('Position:', 80, 72);
     doc.setFont('helvetica', 'normal');
-    doc.text(employee?.designation || 'N/A', 150, 63);
+    doc.text(employee?.designation || 'N/A', 105, 72);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Basic:', 120, 71);
+    doc.text('Basic:', 80, 79);
     doc.setFont('helvetica', 'normal');
-    doc.text(`MVR ${payroll.basicSalary.toLocaleString()}`, 150, 71);
+    doc.text(`MVR ${payroll.basicSalary.toLocaleString()}`, 105, 79);
 
     // Payment Details Header
-    doc.setFontSize(11);
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(0, 102, 204);
-    doc.text('Payment Details (MVR)', 20, 90);
+    doc.text('Payment Details (MVR)', 10, 90);
 
     // Payment Details Table
     const paymentData = [
       ['Basic Salary:', payroll.basicSalary.toLocaleString()],
-      ['Other Allowance:', payroll.allowances.find(a => a.name === 'Other Allowance')?.amount.toLocaleString() || '-'],
+      ['Other Allowance:', (payroll.otherAllowance || 0).toLocaleString()],
       ['Food Allowance:', payroll.allowances.find(a => a.name === 'Food Allowance')?.amount.toLocaleString() || '-'],
-      ['Overtime Allowance:', payroll.allowances.find(a => a.name === 'Overtime Allowance')?.amount.toLocaleString() || '-'],
+      ['Overtime Allowance:', (payroll.otAllowance || 0).toLocaleString()],
       ['SP Allowance:', payroll.allowances.find(a => a.name === 'SP Allowance')?.amount.toLocaleString() || '-'],
-      ['Friday Allowance:', payroll.allowances.find(a => a.name === 'Friday Allowance')?.amount.toLocaleString() || '-'],
+      ['Friday Allowance:', (payroll.fridayAllowance || 0).toLocaleString()],
       ['', ''],
       ['Total Earnings:', payroll.grossSalary.toLocaleString()]
     ];
@@ -189,100 +197,118 @@ export const StaffPayslip = () => {
       startY: 95,
       head: [],
       body: paymentData,
-      theme: 'plain',
+      theme: 'grid',
       columnStyles: {
-        0: { cellWidth: 70, fontStyle: 'bold', textColor: [0, 0, 0] },
-        1: { cellWidth: 40, halign: 'right', textColor: [0, 102, 0] }
+        0: { cellWidth: 50, fontStyle: 'bold', textColor: [0, 0, 0], fontSize: 7 },
+        1: { cellWidth: 30, halign: 'right', textColor: [0, 102, 0], fontSize: 7 }
       },
-      styles: { fontSize: 9 }
+      styles: { fontSize: 7 }
     });
 
     // Deductions Header
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
-    doc.setFontSize(11);
+    const finalY = (doc as any).lastAutoTable.finalY + 5;
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(204, 0, 0);
-    doc.text('Deductions (MVR)', 120, finalY);
+    doc.text('Deductions (MVR)', 10, finalY);
 
     // Deductions Table
     const totalDeductions = payroll.deductions.reduce((sum, d) => sum + d.amount, 0);
     const loanDeductions = payroll.loans.reduce((sum, l) => sum + l.installmentAmount, 0);
     const deductionsData = [
-      ['Absent Deductions:', payroll.deductions.find(d => d.name === 'Absent Deductions')?.amount.toLocaleString() || '-'],
+      ['Absent Deductions:', (payroll.absentDeduction || 0).toLocaleString()],
       ['Loan and others:', loanDeductions > 0 ? loanDeductions.toLocaleString() : '-'],
       ['', ''],
-      ['Present days:', '31.00'],
-      ['Absent Days:', '-'],
-      ['No. of Fridays:', '-'],
+      ['Present days:', payroll.daysWorked?.toFixed(2) || '-'],
+      ['Absent Days:', payroll.absentDays?.toFixed(2) || '-'],
+      ['No. of Fridays:', payroll.fridays || '-'],
       ['', ''],
       ['Total Deduction:', totalDeductions.toLocaleString()]
     ];
 
     autoTable(doc, {
-      startY: finalY + 5,
+      startY: finalY + 3,
       head: [],
       body: deductionsData,
-      theme: 'plain',
+      theme: 'grid',
       columnStyles: {
-        0: { cellWidth: 70, fontStyle: 'bold', textColor: [0, 0, 0] },
-        1: { cellWidth: 40, halign: 'right', textColor: [204, 0, 0] }
+        0: { cellWidth: 50, fontStyle: 'bold', textColor: [0, 0, 0], fontSize: 7 },
+        1: { cellWidth: 30, halign: 'right', textColor: [204, 0, 0], fontSize: 7 }
       },
-      styles: { fontSize: 9 }
+      styles: { fontSize: 7 }
     });
 
     // Net Salary
-    const netY = (doc as any).lastAutoTable.finalY + 10;
-    doc.setFontSize(14);
+    const netY = (doc as any).lastAutoTable.finalY + 5;
+    doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(0, 51, 102);
-    doc.text(`Net Salary Payment: MVR ${payroll.netSalary.toLocaleString()}`, 20, netY);
+    doc.text(`Net Salary: MVR ${payroll.netSalary.toLocaleString()}`, 10, netY);
 
     // Payment Info
-    const infoY = netY + 15;
-    doc.setFontSize(10);
+    const infoY = netY + 8;
+    doc.setFontSize(7);
     doc.setTextColor(0, 0, 0);
     doc.setFont('helvetica', 'bold');
-    doc.text('Paid Date:', 20, infoY);
+    doc.text('Paid Date:', 10, infoY);
     doc.setFont('helvetica', 'normal');
-    doc.text(payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '00-Jan-00', 50, infoY);
+    doc.text(payroll.processedDate ? formatDate(new Date(payroll.processedDate)) : '00-Jan-00', 30, infoY);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Credited A/C No:', 20, infoY + 8);
+    doc.text('A/C No:', 10, infoY + 6);
     doc.setFont('helvetica', 'normal');
-    doc.text((employee as any)?.bankAccountNumber || '8000354291', 65, infoY + 8);
+    doc.text((employee as any)?.bankAccountNumber || '8000354291', 25, infoY + 6);
 
-    doc.setFont('helvetica', 'bold');
-    doc.text('/', 95, infoY + 8);
     doc.setFont('helvetica', 'normal');
-    doc.text('Commercial Bank of Maldives', 100, infoY + 8);
+    doc.text('Commercial Bank', 60, infoY + 6);
 
     // Signatures
-    const signY = infoY + 25;
-    doc.setFontSize(10);
+    const signY = infoY + 15;
+    doc.setFontSize(7);
     doc.setFont('helvetica', 'bold');
-    doc.text('Date:', 20, signY);
+    doc.text('Date:', 10, signY);
     doc.setFont('helvetica', 'normal');
-    doc.text('__________________', 45, signY);
+    doc.text('__________', 25, signY);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Employee sign:', 20, signY + 10);
+    doc.text('Employee sign:', 10, signY + 6);
     doc.setFont('helvetica', 'normal');
-    doc.text('__________________', 55, signY + 10);
+    doc.text('__________', 35, signY + 6);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Approved By:', 120, signY + 10);
+    doc.text('Approved By:', 80, signY + 6);
     doc.setFont('helvetica', 'normal');
-    doc.text('__________________', 155, signY + 10);
+    doc.text('__________', 105, signY + 6);
 
     // Remarks
     doc.setFont('helvetica', 'bold');
-    doc.text('Remarks:', 20, signY + 20);
+    doc.text('Remarks:', 10, signY + 12);
     doc.setFont('helvetica', 'normal');
     doc.text('- ', 45, signY + 20);
 
     // Save PDF
     const fileName = `payslip_${employee?.employeeId || user?.employeeId || 'employee'}_${months[selectedMonth - 1]}_${selectedYear}.pdf`;
     doc.save(fileName);
+  };
+
+  const downloadAsJPEG = async () => {
+    const payslipElement = document.querySelector('.payslip') as HTMLElement;
+    if (!payslipElement) return;
+
+    try {
+      const canvas = await html2canvas(payslipElement, {
+        scale: 3, // High resolution
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+
+      const link = document.createElement('a');
+      link.download = `payslip_${employee?.employeeId || user?.employeeId || 'employee'}_${months[selectedMonth - 1]}_${selectedYear}.jpg`;
+      link.href = canvas.toDataURL('image/jpeg', 0.95);
+      link.click();
+    } catch (error) {
+      console.error('Error generating JPEG:', error);
+    }
   };
 
   if (loading) {
@@ -400,6 +426,12 @@ export const StaffPayslip = () => {
                   className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
                 >
                   Download PDF
+                </button>
+                <button
+                  onClick={downloadAsJPEG}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                >
+                  Download JPEG HD
                 </button>
                 <button
                   onClick={() => setShowPreview(false)}

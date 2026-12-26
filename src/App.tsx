@@ -14,7 +14,7 @@ import { Bonus } from './pages/Bonus';
 import { Deductions } from './pages/Deductions';
 import { MedicalRequisitions } from './pages/MedicalRequisitions';
 import { MedicalHistory } from './pages/MedicalHistory';
-import { Overtime } from './pages/Overtime';
+import Overtime from './pages/Overtime';
 import { Reports } from './pages/Reports';
 import { RecruitmentPipeline } from './pages/RecruitmentPipeline';
 import { Ticketing } from './pages/Ticketing';

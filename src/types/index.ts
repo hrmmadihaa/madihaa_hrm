@@ -80,6 +80,7 @@ export interface Employee {
     egovLink?: string;
     cancelledAt?: Date;
   };
+  fixedOT?: boolean;
 }
 
 export interface EmployeeAccommodation {
@@ -432,6 +433,16 @@ export interface Payroll {
   fridays?: number;
   halfDays?: number;
   leaveDays?: number;
+  // Pension for display (not auto-deducted)
+  pension?: number;
+  // Individual allowance components for display
+  otherAllowance?: number;
+  otAllowance?: number;
+  fridayAllowance?: number;
+  // Absent deduction for display (not auto-deducted)
+  absentDeduction?: number;
+  // Remarks
+  remarks?: string;
 }
 
 export type PayrollStatus = 'draft' | 'processed' | 'approved' | 'paid' | 'locked';

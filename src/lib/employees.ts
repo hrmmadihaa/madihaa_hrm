@@ -171,6 +171,7 @@ const firestoreToEmployee = (doc: any): Employee => {
       submittedDate: timestampToDate(data.visaCancellation.submittedDate),
       cancelledAt: timestampToDate(data.visaCancellation.cancelledAt)
     } : undefined,
+    fixedOT: data.fixedOT,
   };
 };
 
