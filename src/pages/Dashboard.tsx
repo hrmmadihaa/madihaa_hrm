@@ -79,16 +79,11 @@ export const Dashboard = () => {
         ...doc.data()
       }));
 
-      console.log('All candidates:', allCandidates.length);
-      console.log('Ticket approved candidates:', allCandidates.filter((c: any) => c.stage === 'ticket_approved'));
-
       const candidatesData = allCandidates.filter((c: any) =>
         c.stage === 'ticket_approved' &&
         c.arrival_date &&
         !c.directory_added
       );
-
-      console.log('Filtered candidates:', candidatesData);
 
       // Sort by arrival date
       candidatesData.sort((a: any, b: any) => {
@@ -104,7 +99,6 @@ export const Dashboard = () => {
   };
 
   const loadReturningStaff = async () => {
-    console.log('loadReturningStaff called');
     try {
       const [tickets, leaveRequests, empData] = await Promise.all([
         getAllTicketRequests(),
@@ -114,17 +108,11 @@ export const Dashboard = () => {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      console.log('All tickets:', tickets.length);
-      console.log('Round-trip tickets:', tickets.filter((t: any) => t.ticketType === 'round_trip'));
-      console.log('Tickets with return dates:', tickets.filter((t: any) => t.returnDate));
-      console.log('All leave requests:', leaveRequests.length);
-
       // Filter for round-trip tickets with return dates in the next 30 days
       const ticketReturningStaff = tickets.filter((ticket: any) => {
         if (ticket.ticketType !== 'round_trip' || !ticket.returnDate) return false;
         const returnDate = new Date(ticket.returnDate);
         const daysUntilReturn = Math.ceil((returnDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-        console.log(`Ticket ${ticket.id}: returnDate=${ticket.returnDate}, daysUntilReturn=${daysUntilReturn}`);
         return daysUntilReturn >= 0 && daysUntilReturn <= 30;
       });
 
@@ -143,7 +131,6 @@ export const Dashboard = () => {
         if (leave.status !== 'approved' || !leave.endDate) return false;
         const returnDate = new Date(leave.endDate);
         const daysUntilReturn = Math.ceil((returnDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-        console.log(`Leave ${leave.id}: endDate=${leave.endDate}, daysUntilReturn=${daysUntilReturn}`);
         return daysUntilReturn >= 0 && daysUntilReturn <= 30;
       });
 
@@ -166,7 +153,6 @@ export const Dashboard = () => {
         index === self.findIndex(s => s.employeeId === staff.employeeId)
       );
 
-      console.log('Filtered returning staff with names:', uniqueReturningStaff);
 
       // Sort by return date
       uniqueReturningStaff.sort((a: any, b: any) => {
@@ -204,18 +190,34 @@ export const Dashboard = () => {
       });
       setUserEmailToName(emailToNameMap);
 
+      // Helper function to safely convert any date format to Date object
+      const safeDateToDate = (date: any): Date => {
+        if (!date) return new Date();
+        if (date instanceof Date) return date;
+        if (typeof date === 'object' && date.seconds !== undefined && date.nanoseconds !== undefined) {
+          return new Date(date.seconds * 1000 + date.nanoseconds / 1000000);
+        }
+        if (typeof date === 'object' && typeof date.toDate === 'function') {
+          return date.toDate();
+        }
+        if (typeof date === 'string') return new Date(date);
+        if (typeof date === 'number') return new Date(date);
+        return new Date();
+      };
+
       // Fetch leave requests to determine actual on-leave status
       const leaveRequests = await getLeaveRequests();
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
+
       // Find employees with approved leave that includes today
       const currentlyOnLeave = data.filter(employee => {
         const employeeLeaves = leaveRequests.filter(
-          lr => lr.employeeId === employee.id &&
+          lr => (lr.employeeId === employee.id || lr.employeeId === employee.employeeId) &&
           lr.status === 'approved' &&
-          new Date(lr.startDate) <= today &&
-          new Date(lr.endDate) >= today
+          safeDateToDate(lr.startDate) <= today &&
+          safeDateToDate(lr.endDate) >= today
         );
         return employeeLeaves.length > 0;
       });
@@ -224,11 +226,12 @@ export const Dashboard = () => {
 
       // Get today's leave requests (all types, all statuses)
       const todayLeaves = leaveRequests.filter(lr => {
-        const startDate = new Date(lr.startDate);
-        const endDate = new Date(lr.endDate);
+        const startDate = safeDateToDate(lr.startDate);
+        const endDate = safeDateToDate(lr.endDate);
         startDate.setHours(0, 0, 0, 0);
         endDate.setHours(23, 59, 59, 999);
-        return startDate <= today && endDate >= today;
+        const isToday = startDate <= today && endDate >= today;
+        return isToday;
       });
 
       setTodayLeaveRequests(todayLeaves);
@@ -748,10 +751,10 @@ export const Dashboard = () => {
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-medium text-secondary-900">Returning {formatDate(new Date(ticket.returnDate))}</p>
-                        <p className="text-xs text-secondary-600">
-                          {ticket.flightNumber ? `Flight ${ticket.flightNumber}` : 'Flight TBD'}
+                        <p className="text-sm font-medium text-secondary-900">
+                          {Math.ceil((new Date(ticket.returnDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))} days left
                         </p>
+                        <p className="text-xs text-secondary-600">Returning {formatDate(new Date(ticket.returnDate))}</p>
                       </div>
                       <span className={`px-3 py-1 text-xs font-medium rounded-full ${ticket.source === 'ticket' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
                         {ticket.source === 'ticket' ? 'Round Trip' : 'Leave'}

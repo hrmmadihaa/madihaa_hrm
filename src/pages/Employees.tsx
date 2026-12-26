@@ -193,6 +193,21 @@ export const Employees = () => {
     }
   };
 
+  // Helper function to safely convert any date format to Date object
+  const safeDateToDate = (date: any): Date => {
+    if (!date) return new Date();
+    if (date instanceof Date) return date;
+    if (typeof date === 'object' && date.seconds !== undefined && date.nanoseconds !== undefined) {
+      return new Date(date.seconds * 1000 + date.nanoseconds / 1000000);
+    }
+    if (typeof date === 'object' && typeof date.toDate === 'function') {
+      return date.toDate();
+    }
+    if (typeof date === 'string') return new Date(date);
+    if (typeof date === 'number') return new Date(date);
+    return new Date();
+  };
+
   const filteredEmployees = employees.filter(employee => {
     const matchesSearch =
       employee.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -210,11 +225,11 @@ export const Employees = () => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const hasActiveLeave = leaveRequests.some(leave => {
-      if (leave.employeeId !== employee.id) return false;
+      if (leave.employeeId !== employee.id && leave.employeeId !== employee.employeeId) return false;
       if (leave.status !== 'approved') return false;
 
-      const leaveStart = new Date(leave.startDate);
-      const leaveEnd = new Date(leave.endDate);
+      const leaveStart = safeDateToDate(leave.startDate);
+      const leaveEnd = safeDateToDate(leave.endDate);
       leaveStart.setHours(0, 0, 0, 0);
       leaveEnd.setHours(23, 59, 59, 999);
 
